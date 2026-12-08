@@ -24,6 +24,7 @@ import dev.tricked.solidverdant.R
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.repository.AuthRepository
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.ui.tile.ProjectSelectionActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -355,9 +356,11 @@ class TimeTrackingNotificationService : Service() {
 
         serviceScope.launch {
             val stopped = if (wasPaused) {
+                // Pause did not ask about the shop calendar part; this Stop does.
+                StoppedEntries.publish("paused:${System.currentTimeMillis()}", projectId, taskId)
                 Result.success(false)
             } else {
-                stopActiveEntry(stopTargetStart)
+                stopActiveEntry(stopTargetStart, askNextStep = true)
             }
 
             stopped.fold(
@@ -472,7 +475,7 @@ class TimeTrackingNotificationService : Service() {
     }
 
     /** Stop the account-wide active entry. Used only by explicit notification actions. */
-    private suspend fun stopActiveEntry(expectedStart: Instant?): Result<Boolean> {
+    private suspend fun stopActiveEntry(expectedStart: Instant?, askNextStep: Boolean): Result<Boolean> {
         val activeEntry = authRepository.getActiveTimeEntry()
             .getOrElse { return Result.failure(it) }
             ?: return Result.success(false)
@@ -492,7 +495,11 @@ class TimeTrackingNotificationService : Service() {
             userId = user.id,
             startTime = activeEntry.start,
         )
-        if (stopResult.isSuccess) return Result.success(true)
+        stopResult.getOrNull()?.let { stopped ->
+            // The notification stops on the server directly, outside TimeEntryRepository.
+            if (askNextStep) StoppedEntries.publish(stopped)
+            return Result.success(true)
+        }
 
         // The remote update may have committed even if its response could not be decoded or the
         // connection dropped while returning it. Confirm the authoritative state before showing
@@ -500,6 +507,7 @@ class TimeTrackingNotificationService : Service() {
         val confirmedActiveEntry = authRepository.getActiveTimeEntry()
         return if (confirmedActiveEntry.isSuccess && confirmedActiveEntry.getOrNull() == null) {
             Timber.d("Stop response failed, but the server confirms there is no active entry")
+            if (askNextStep) StoppedEntries.publish(activeEntry)
             Result.success(true)
         } else {
             Result.failure(checkNotNull(stopResult.exceptionOrNull()))
@@ -549,7 +557,7 @@ class TimeTrackingNotificationService : Service() {
         // may hide/idle the service and cancel the successful action before Resume is published.
         persistPausedStart()
         serviceScope.launch {
-            stopActiveEntry(pauseTargetStart).fold(
+            stopActiveEntry(pauseTargetStart, askNextStep = false).fold(
                 onSuccess = {
                     mutationInProgress = false
                     notificationManager.cancel(NOTIFICATION_ID_ERROR)

@@ -34,6 +34,7 @@ import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
 import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
 import dev.tricked.solidverdant.domain.time.timeEntryOverlapsLocalDateRange
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.service.TimeTrackingNotificationService
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
@@ -311,6 +312,9 @@ class TrackingViewModel @Inject constructor(
     val hasSnapshot: StateFlow<Boolean> = _hasSnapshot.asStateFlow()
 
     private var timerJob: Job? = null
+
+    /** Project and task of the entry Pause ended, asked about by the Stop that follows. */
+    private var pausedEntryPart: Pair<String?, String?>? = null
     private val _elapsedSeconds = MutableStateFlow(0L)
     val elapsedSeconds: StateFlow<Long> = _elapsedSeconds.asStateFlow()
     private var loadDataJob: Job? = null
@@ -1580,6 +1584,12 @@ class TrackingViewModel @Inject constructor(
         // If paused, the entry is already stopped - just clear the paused state
         if (currentEntry == null && _uiState.value.isPaused) {
             val currentState = _uiState.value
+            // Pause did not ask about the shop calendar part; this Stop does.
+            // The part the paused entry was on, not whatever the selectors show now.
+            pausedEntryPart?.let { (projectId, taskId) ->
+                StoppedEntries.publish("paused:${System.currentTimeMillis()}", projectId, taskId)
+            }
+            pausedEntryPart = null
             _uiState.value = currentState.copy(
                 isPaused = false,
                 editingDescription = if (shouldClearDescriptionAfterStop()) "" else currentState.editingDescription,
@@ -1680,7 +1690,8 @@ class TrackingViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // Optimistic local stop + outbox enqueue; keep editing state for resume.
-                timeEntryRepository.stopEntry(currentEntry, currentEntry.userId)
+                timeEntryRepository.stopEntry(currentEntry, currentEntry.userId, askNextStep = false)
+                pausedEntryPart = currentEntry.projectId to currentEntry.taskId
                 syncTrigger.requestSync()
 
                 _uiState.value = _uiState.value.copy(

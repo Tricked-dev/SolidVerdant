@@ -10,6 +10,7 @@ import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.tricked.solidverdant.data.local.db.AppDatabase
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.util.ShortcutManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,6 +34,7 @@ class UserCacheCleaner @Inject constructor(
             clear()
         }
         ShortcutManager.clearShortcuts(context)
+        StoppedEntries.signedOut()
     }
 
     /**

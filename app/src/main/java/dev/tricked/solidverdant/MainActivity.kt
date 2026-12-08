@@ -33,6 +33,8 @@ import dev.tricked.solidverdant.data.local.AppThemeMode
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
+import dev.tricked.solidverdant.nextstep.NextStepNotifications
+import dev.tricked.solidverdant.nextstep.NextStepPrompter
 import dev.tricked.solidverdant.reminder.ReminderWorker
 import dev.tricked.solidverdant.sync.SyncStatusReporter
 import dev.tricked.solidverdant.ui.auth.AuthState
@@ -46,6 +48,8 @@ import dev.tricked.solidverdant.ui.navigation.Screen
 import dev.tricked.solidverdant.ui.navigation.SettingsRoutes
 import dev.tricked.solidverdant.ui.navigation.SyncRoutes
 import dev.tricked.solidverdant.ui.navigation.calendarDateFromUri
+import dev.tricked.solidverdant.ui.nextstep.NextStepHost
+import dev.tricked.solidverdant.ui.nextstep.NextStepSettingsRow
 import dev.tricked.solidverdant.ui.review.ReviewBadgeViewModel
 import dev.tricked.solidverdant.ui.review.ReviewScreen
 import dev.tricked.solidverdant.ui.statistics.StatisticsScreen
@@ -67,6 +71,8 @@ open class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsDataStore: SettingsDataStore
 
     @Inject lateinit var syncStatusReporter: SyncStatusReporter
+
+    @Inject lateinit var nextStepPrompter: NextStepPrompter
 
     protected val authViewModel: AuthViewModel by viewModels()
     private val trackingViewModel: TrackingViewModel by viewModels()
@@ -123,6 +129,8 @@ open class MainActivity : ComponentActivity() {
                             calendarInitialDate = pendingCalendarDate,
                             onCalendarInitialDateConsumed = { pendingCalendarDate = null },
                         )
+                        // After a stop on a shop calendar part: what happens to the part next.
+                        NextStepHost()
                     }
                 }
             }
@@ -173,6 +181,15 @@ open class MainActivity : ComponentActivity() {
                 pendingReviewRoute = route
             }
             intent.removeExtra(ReminderWorker.EXTRA_OPEN_REVIEW_ROUTE)
+        }
+        if (intent?.action == NextStepNotifications.ACTION_OPEN_PROMPT) {
+            val entryId = intent.getStringExtra(NextStepNotifications.EXTRA_ENTRY_ID)
+            val projectId = intent.getStringExtra(NextStepNotifications.EXTRA_PROJECT_ID)
+            val calendarUrl = intent.getStringExtra(NextStepNotifications.EXTRA_BASE_URL)
+            if (entryId != null && projectId != null && calendarUrl != null) {
+                nextStepPrompter.reask(entryId, projectId, intent.getStringExtra(NextStepNotifications.EXTRA_TASK_ID), calendarUrl)
+            }
+            intent.action = null
         }
         intent?.data?.let { uri ->
             handleDeepLink(uri)
@@ -470,6 +487,7 @@ fun SolidVerdantApp(
                         onJumpToDate = trackingViewModel::jumpToHistoryDate,
                         onHistoryJumpConsumed = trackingViewModel::consumeHistoryJump,
                         onClearError = trackingViewModel::clearError,
+                        extraStopSettings = { NextStepSettingsRow() },
                     )
                 },
                 calendarContent = {

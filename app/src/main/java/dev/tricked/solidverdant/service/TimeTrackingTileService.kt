@@ -30,6 +30,7 @@ import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.remote.ApiClientFactory
 import dev.tricked.solidverdant.data.repository.AuthRepository
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
+import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.ui.tile.ProjectSelectionActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -314,8 +315,10 @@ class TimeTrackingTileService : TileService() {
                 startTime = activeEntry.start,
             )
 
-            result.onSuccess {
+            result.onSuccess { stopped ->
                 Timber.d("Tracking stopped")
+                // The tile stops on the server directly, outside TimeEntryRepository.
+                StoppedEntries.publish(stopped)
                 clearOptimisticState()
                 clearCachedEntry()
 
@@ -360,8 +363,10 @@ class TimeTrackingTileService : TileService() {
                 startTime = cached.startTime,
             )
 
-            result.onSuccess {
+            result.onSuccess { stopped ->
                 Timber.d("Tracking stopped (from cache)")
+                // The tile stops on the server directly, outside TimeEntryRepository.
+                StoppedEntries.publish(stopped)
                 clearOptimisticState()
                 clearCachedEntry()
 

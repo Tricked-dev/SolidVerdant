@@ -10,6 +10,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import dagger.hilt.android.HiltAndroidApp
+import dev.tricked.solidverdant.nextstep.NextStepPrompter
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -23,6 +24,10 @@ class SolidVerdantApp :
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    /** Injected so it exists, listening for stops, before any receiver, service or tile runs. */
+    @Inject
+    lateinit var nextStepPrompter: NextStepPrompter
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()

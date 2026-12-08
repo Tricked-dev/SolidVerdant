@@ -18,6 +18,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.tricked.solidverdant.BuildConfig
 import dev.tricked.solidverdant.data.model.Membership
 import dev.tricked.solidverdant.data.model.Project
 import dev.tricked.solidverdant.data.model.Tag
@@ -89,6 +90,8 @@ class SettingsDataStore @Inject constructor(@ApplicationContext private val cont
         private val ALWAYS_SHOW_NOTIFICATION = booleanPreferencesKey("always_show_notification")
         private val APP_THEME = stringPreferencesKey("app_theme")
         private val OPTIMISTIC_REFRESH = booleanPreferencesKey("optimistic_refresh")
+        private val NEXT_STEP_ENABLED = booleanPreferencesKey("next_step_enabled")
+        private val SHOP_CALENDAR_URL = stringPreferencesKey("shop_calendar_url")
         private val LIVE_UPDATE_ENABLED = booleanPreferencesKey("live_update_enabled")
         private val AUTO_CLEAR_ENTRY_FIELDS_AFTER_STOP = booleanPreferencesKey("auto_clear_entry_fields_after_stop")
         private val CLEAR_DESCRIPTION_AFTER_STOP = booleanPreferencesKey("clear_description_after_stop")
@@ -270,6 +273,16 @@ class SettingsDataStore @Inject constructor(@ApplicationContext private val cont
         preferences[OPTIMISTIC_REFRESH] ?: true
     }.distinctUntilChanged()
 
+    /** Ask what happens to a shop calendar part after its timer stops. On where the build names a calendar. */
+    val nextStepEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
+        preferences[NEXT_STEP_ENABLED] ?: BuildConfig.DEFAULT_SHOP_CALENDAR_URL.isNotBlank()
+    }.distinctUntilChanged()
+
+    /** The NovaPro ERP address whose calendar the next-step prompt reads and updates. */
+    val shopCalendarUrl: Flow<String> = dataStore.data.map { preferences ->
+        preferences[SHOP_CALENDAR_URL] ?: BuildConfig.DEFAULT_SHOP_CALENDAR_URL
+    }.distinctUntilChanged()
+
     /** Whether active timer notifications may request Android 16+ Live Update promotion. */
     val liveUpdateEnabled: Flow<Boolean> = dataStore.data.map { preferences ->
         preferences[LIVE_UPDATE_ENABLED] ?: false
@@ -347,6 +360,14 @@ class SettingsDataStore @Inject constructor(@ApplicationContext private val cont
 
     suspend fun setOptimisticRefresh(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[OPTIMISTIC_REFRESH] = enabled }
+    }
+
+    suspend fun setNextStepEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[NEXT_STEP_ENABLED] = enabled }
+    }
+
+    suspend fun setShopCalendarUrl(url: String) {
+        dataStore.edit { preferences -> preferences[SHOP_CALENDAR_URL] = url.trim() }
     }
 
     suspend fun setLiveUpdateEnabled(enabled: Boolean) {

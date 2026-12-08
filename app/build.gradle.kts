@@ -43,6 +43,8 @@ android {
         testInstrumentationRunner = "dev.tricked.solidverdant.HiltTestRunner"
         versionCode = appVersionCode
         versionName = appVersionName
+        // The NovaPro ERP whose shop calendar the "what's next" prompt updates after a stop.
+        buildConfigField("String", "DEFAULT_SHOP_CALENDAR_URL", "\"https://erp.novapromachining.ca\"")
 
     }
 
@@ -50,6 +52,8 @@ android {
         getByName("debug") {
             applicationIdSuffix = ".dev"
             isMinifyEnabled = false
+            // Debug and E2E builds never touch the production calendar unless someone sets it.
+            buildConfigField("String", "DEFAULT_SHOP_CALENDAR_URL", "\"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
 
         }

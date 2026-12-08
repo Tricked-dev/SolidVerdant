@@ -301,6 +301,8 @@ fun TrackingScreen(
     onJumpToDate: (LocalDate) -> Unit,
     onHistoryJumpConsumed: () -> Unit,
     onClearError: () -> Unit = {},
+    /** Settings owned by features outside Track, shown in the drawer after the stop settings. */
+    extraStopSettings: @Composable () -> Unit = {},
 ) {
     var showEditDialog by remember { mutableStateOf<TimeEntry?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -725,6 +727,7 @@ fun TrackingScreen(
                             onAutoClearEntryFieldsAfterStopChange = onAutoClearEntryFieldsAfterStopChange,
                             onClearDescriptionAfterStopChange = onClearDescriptionAfterStopChange,
                         )
+                        extraStopSettings()
 
                         HorizontalDivider()
                         Row(

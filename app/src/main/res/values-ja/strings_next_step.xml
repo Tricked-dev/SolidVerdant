@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_step_title">%1$s の行き先は？</string>
+    <string name="next_step_title_unnamed">この部品の行き先は？</string>
+    <string name="next_step_po">PO %1$s</string>
+    <string name="next_step_turning_done">旋盤完了 → フライス</string>
+    <string name="next_step_send_out_to">%1$s へ</string>
+    <string name="next_step_send_out">外注へ出す（OFC/SC）</string>
+    <string name="next_step_part_complete">部品完了</string>
+    <string name="next_step_stage_done_next">%1$s 完了 → %2$s</string>
+    <string name="next_step_stage_done_last">%1$s 完了</string>
+    <string name="next_step_stage_turning">旋盤</string>
+    <string name="next_step_stage_milling">フライス</string>
+    <string name="next_step_stage_production">量産</string>
+    <string name="next_step_stage_outside">外注作業</string>
+    <string name="next_step_stage_delivery">納品</string>
+    <string name="next_step_stage_other">次の工程</string>
+    <string name="next_step_not_yet">まだ</string>
+    <string name="next_step_sending">%1$s をカレンダーで更新しています</string>
+    <string name="next_step_channel_name">工場カレンダー</string>
+    <string name="next_step_channel_description">タイマー停止後に部品の次の工程を確認します</string>
+    <string name="next_step_failed_title">%1$s をカレンダーで更新できませんでした</string>
+    <string name="next_step_failed_title_unnamed">カレンダーを更新できませんでした</string>
+    <string name="next_step_failed_text">カレンダーが変更を受け付けませんでした。カレンダーで部品を確認してください。</string>
+    <string name="next_step_setting">停止時に次の工程を確認する</string>
+    <string name="next_step_setting_description">工場カレンダーの部品のタイマーを止めたら、フライスへ回すか、外注（OFC/SC）へ出すか、完了かを選びます</string>
+    <string name="next_step_calendar_address">カレンダーのアドレス</string>
+    <string name="next_step_calendar_address_missing">NovaPro ERP のアドレスを入力してください</string>
+    <string name="next_step_calendar_address_invalid">https:// で始まるアドレスを入力してください</string>
+    <string name="next_step_now">現在</string>
+    <string name="next_step_stop_done">完了</string>
+    <string name="next_step_cta_send_to">%1$s へ送る</string>
+    <string name="next_step_cta_send_out_to">%1$s へ外注に出す</string>
+    <string name="next_step_cta_send_out">外注に出す（OFC/SC）</string>
+    <string name="next_step_cta_complete">%1$s を完了にする</string>
+    <string name="next_step_cta_complete_unnamed">部品を完了にする</string>
+    <string name="next_step_cta_stage_done">%1$s を完了にする</string>
+    <string name="next_step_stop_state_current">%1$s（現在の工程）</string>
+    <string name="next_step_stop_state_later">%1$s（後の工程）</string>
+    <string name="next_step_ok">OK</string>
+    <string name="next_step_open_calendar">カレンダーを開く</string>
+</resources>

@@ -124,6 +124,11 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Answers from the "what's next" notification after a timer stops -->
+        <receiver
+            android:name=".nextstep.NextStepActionReceiver"
+            android:exported="false" />
+
         <!-- Boot Receiver to restore notification after reboot -->
         <receiver
             android:name=".receiver.BootReceiver"

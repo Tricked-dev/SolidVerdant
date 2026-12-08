@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="next_step_title">Waar gaat %1$s heen?</string>
+    <string name="next_step_title_unnamed">Waar gaat dit onderdeel heen?</string>
+    <string name="next_step_po">PO %1$s</string>
+    <string name="next_step_turning_done">Draaien klaar → frezen</string>
+    <string name="next_step_send_out_to">Naar %1$s</string>
+    <string name="next_step_send_out">Klaar voor uitbesteding (OFC/SC)</string>
+    <string name="next_step_part_complete">Onderdeel klaar</string>
+    <string name="next_step_stage_done_next">%1$s klaar → %2$s</string>
+    <string name="next_step_stage_done_last">%1$s klaar</string>
+    <string name="next_step_stage_turning">Draaien</string>
+    <string name="next_step_stage_milling">Frezen</string>
+    <string name="next_step_stage_production">Productie</string>
+    <string name="next_step_stage_outside">Uitbesteed werk</string>
+    <string name="next_step_stage_delivery">Levering</string>
+    <string name="next_step_stage_other">Volgende stap</string>
+    <string name="next_step_not_yet">Nog niet</string>
+    <string name="next_step_sending">%1$s wordt bijgewerkt in de planning</string>
+    <string name="next_step_channel_name">Werkplaatsplanning</string>
+    <string name="next_step_channel_description">Vraagt wat er met een onderdeel gebeurt nadat de timer stopt</string>
+    <string name="next_step_failed_title">Kon %1$s niet bijwerken in de planning</string>
+    <string name="next_step_failed_title_unnamed">Kon de planning niet bijwerken</string>
+    <string name="next_step_failed_text">De planning heeft de wijziging niet overgenomen. Controleer het onderdeel in de planning.</string>
+    <string name="next_step_setting">Vraag na het stoppen wat de volgende stap is</string>
+    <string name="next_step_setting_description">Kies na het stoppen van een timer op een onderdeel uit de planning of het naar frezen gaat, uitbesteed wordt (OFC/SC) of klaar is</string>
+    <string name="next_step_calendar_address">Adres van de planning</string>
+    <string name="next_step_calendar_address_missing">Voer het adres van de NovaPro ERP in</string>
+    <string name="next_step_calendar_address_invalid">Voer een adres in dat begint met https://</string>
+    <string name="next_step_now">nu</string>
+    <string name="next_step_stop_done">Klaar</string>
+    <string name="next_step_cta_send_to">Naar %1$s sturen</string>
+    <string name="next_step_cta_send_out_to">Uitbesteden naar %1$s</string>
+    <string name="next_step_cta_send_out">Uitbesteden (OFC/SC)</string>
+    <string name="next_step_cta_complete">%1$s als klaar markeren</string>
+    <string name="next_step_cta_complete_unnamed">Onderdeel als klaar markeren</string>
+    <string name="next_step_cta_stage_done">%1$s als klaar markeren</string>
+    <string name="next_step_stop_state_current">%1$s, huidige stap</string>
+    <string name="next_step_stop_state_later">%1$s, later</string>
+    <string name="next_step_ok">OK</string>
+    <string name="next_step_open_calendar">Planning openen</string>
+</resources>

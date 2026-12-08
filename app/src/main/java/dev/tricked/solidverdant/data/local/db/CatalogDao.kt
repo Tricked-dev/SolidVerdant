@@ -28,6 +28,9 @@ interface CatalogDao {
     @Query("SELECT * FROM tasks WHERE organizationId = :orgId")
     fun observeTasks(orgId: String): Flow<List<TaskEntity>>
 
+    @Query("SELECT name FROM tasks WHERE id = :taskId LIMIT 1")
+    suspend fun getTaskName(taskId: String): String?
+
     @Upsert suspend fun upsertTags(items: List<TagEntity>)
 
     @Query("SELECT * FROM tags WHERE organizationId = :orgId")
