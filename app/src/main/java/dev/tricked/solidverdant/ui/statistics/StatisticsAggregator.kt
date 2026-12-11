@@ -9,8 +9,10 @@ package dev.tricked.solidverdant.ui.statistics
 import dev.tricked.solidverdant.data.model.Project
 import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isWorkTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -267,13 +269,13 @@ object StatisticsAggregator {
             else -> return null
         }
 
-        val rangeStartInstant = rangeStart.atStartOfDay(zone).toInstant()
-        val rangeEndExclusive = rangeEnd.plusDays(1).atStartOfDay(zone).toInstant()
+        val rangeStartInstant = rangeStart.startOfDayIn(zone).toInstant()
+        val rangeEndExclusive = rangeEnd.plusDays(1).startOfDayIn(zone).toInstant()
 
         // Zero- or negative-length entry: attribute 0 seconds on its start day if that day is in range.
         if (!endInstant.isAfter(startInstant)) {
             if (startInstant < rangeStartInstant || !startInstant.isBefore(rangeEndExclusive)) return null
-            return listOf(startInstant.atZone(zone).toLocalDate() to 0L)
+            return listOf(startInstant.inZone(zone).toLocalDate() to 0L)
         }
 
         val clipStart = maxOf(startInstant, rangeStartInstant)
@@ -283,8 +285,8 @@ object StatisticsAggregator {
         val out = mutableListOf<Pair<LocalDate, Long>>()
         var cursor = clipStart
         while (cursor < clipEnd) {
-            val date = cursor.atZone(zone).toLocalDate()
-            val nextDayStart = date.plusDays(1).atStartOfDay(zone).toInstant()
+            val date = cursor.inZone(zone).toLocalDate()
+            val nextDayStart = date.plusDays(1).startOfDayIn(zone).toInstant()
             val segmentEnd = minOf(nextDayStart, clipEnd)
             out += date to (segmentEnd.epochSecond - cursor.epochSecond)
             cursor = segmentEnd

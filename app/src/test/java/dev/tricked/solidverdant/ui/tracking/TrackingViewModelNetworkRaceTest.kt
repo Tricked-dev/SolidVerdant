@@ -12,6 +12,9 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.local.db.AppDatabase
+import dev.tricked.solidverdant.data.local.db.OutboxEntity
+import dev.tricked.solidverdant.data.local.db.OutboxOpType
+import dev.tricked.solidverdant.data.local.db.SyncState
 import dev.tricked.solidverdant.data.local.db.toEntity
 import dev.tricked.solidverdant.data.model.Project
 import dev.tricked.solidverdant.data.model.TimeEntriesMeta
@@ -145,6 +148,39 @@ class TrackingViewModelNetworkRaceTest {
         assertTrue(viewModel.uiState.value.isTracking)
         assertEquals(active.id, viewModel.uiState.value.currentTimeEntry?.id)
         viewModel.cancelScopeForTest()
+    }
+
+    @Test
+    fun poll_cannot_restore_the_old_start_while_an_edit_is_waiting_to_sync() = runTest(dispatcher.scheduler) {
+        val active = entry("server-1")
+        val auth = mockk<AuthRepository>(relaxed = true)
+        coEvery { auth.getActiveTimeEntry() } returns Result.success(active)
+        // Reopen with a committed edit. Hold the full refresh so only the active poll
+        // can supply the old server start, even when the virtual clock skips ahead.
+        val adjusted = active.copy(id = "local-start", start = "2026-07-07T06:15:00Z")
+        db.timeEntryDao().upsert(active.toEntity(updatedAt = 1L, syncState = SyncState.SYNCED))
+        db.outboxDao().insert(
+            OutboxEntity(
+                opType = OutboxOpType.UPDATE,
+                organizationId = ORG,
+                timeEntryId = adjusted.id,
+                payloadJson = "{}",
+                createdAtMs = 2L,
+            ),
+        )
+        db.timeEntryDao().upsert(adjusted.toEntity(updatedAt = 2L, syncState = SyncState.PENDING))
+        val remote = FakeRemoteDataSource(projectsGate = CompletableDeferred())
+        val viewModel = viewModel(auth, SettingsDataStore(context), remote)
+        try {
+            viewModel.loadAllData(ORG, MEMBER)
+            viewModel.uiState.first { it.currentTimeEntry?.start == adjusted.start }
+            viewModel.onAppForegrounded(ORG, MEMBER, refreshAll = false)
+            db.catalogDao().upsertProjects(listOf(Project(id = "refresh", name = "Refresh", color = "#123456").toEntity(ORG)))
+            val refreshed = viewModel.uiState.first { it.projects.any { project -> project.id == "refresh" } }
+            assertEquals(adjusted.start, refreshed.currentTimeEntry?.start)
+        } finally {
+            viewModel.cancelScopeForTest()
+        }
     }
 
     @Test

@@ -189,6 +189,7 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.domain.time.clipTimeEntryToLocalDay
 import dev.tricked.solidverdant.domain.time.formatTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.isWorkTimeEntry
@@ -196,6 +197,8 @@ import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.data.repository.EntryTemplate
 import dev.tricked.solidverdant.data.model.User
+import dev.tricked.solidverdant.domain.time.todayIn
+import dev.tricked.solidverdant.domain.time.withDateIn
 import dev.tricked.solidverdant.service.LIVE_UPDATES_API_LEVEL
 import dev.tricked.solidverdant.service.ACTION_MANAGE_APP_PROMOTED_NOTIFICATIONS
 import dev.tricked.solidverdant.ui.templates.FavoriteTemplatesRow
@@ -1179,12 +1182,12 @@ fun TrackingScreen(
     // Add-entry dialog
     if (showAddDialog) {
         val suggestedStart = remember(uiState.timeEntries, uiState.zone) {
-            val now = ZonedDateTime.now(uiState.zone)
+            val now = Instant.now().inZone(uiState.zone)
             uiState.timeEntries
                 .mapNotNull { it.end }
                 .mapNotNull { runCatching { ZonedDateTime.parse(it, DateTimeFormatter.ISO_DATE_TIME) }.getOrNull() }
                 .maxOrNull()
-                ?.withZoneSameInstant(uiState.zone)
+                ?.inZone(uiState.zone)
                 ?.takeIf { it.toLocalDate() == now.toLocalDate() && it.isBefore(now) }
                 ?: now.minusHours(1)
         }
@@ -1479,7 +1482,7 @@ private fun HistoryFilters(filter: HistoryFilter, uiState: TrackingUiState, onCh
                 },
                 label = { Text(stringResource(R.string.sync_failed)) },
             )
-            val today = LocalDate.now(uiState.zone)
+            val today = todayIn(uiState.zone)
             FilterChip(
                 selected = filter.startDate == today && filter.endDate == today,
                 onClick = { onChange(filter.copy(startDate = today, endDate = today)) },
@@ -3028,15 +3031,15 @@ internal fun TimeEntryFormSheet(
     }
     var templateMenuExpanded by remember { mutableStateOf(false) }
     val originalStart = remember(entry?.id, zone) {
-        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone) }
-            ?: (suggestedStart ?: ZonedDateTime.now(zone).minusHours(1))
+        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).inZone(zone) }
+            ?: (suggestedStart ?: Instant.now().inZone(zone).minusHours(1))
                 .withSecond(0).withNano(0)
     }
     val originalEnd = remember(entry?.id, zone) {
         when {
-            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone)
-            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong())
-            else -> ZonedDateTime.now(originalStart.zone).withSecond(0).withNano(0)
+            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).inZone(zone)
+            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong()).inZone(zone)
+            else -> Instant.now().inZone(zone).withSecond(0).withNano(0)
                 .let { if (it.isAfter(originalStart)) it else originalStart.plusMinutes(1) }
         }
     }
@@ -3080,7 +3083,7 @@ internal fun TimeEntryFormSheet(
     fun setDuration(minutes: Long) {
         val safeMinutes = minutes.coerceAtLeast(1)
         durationMinutes = safeMinutes.toString()
-        endTime = startTime.plusMinutes(safeMinutes)
+        endTime = startTime.plusMinutes(safeMinutes).inZone(zone)
     }
 
     ModalBottomSheet(
@@ -3274,7 +3277,7 @@ internal fun TimeEntryFormSheet(
                                         durationMinutes = value
                                         value.toLongOrNull()
                                             ?.takeIf { it >= MINIMUM_DURATION_MINUTES }
-                                            ?.let { endTime = startTime.plusMinutes(it) }
+                                            ?.let { endTime = startTime.plusMinutes(it).inZone(zone) }
                                     }
                                 },
                                 label = { Text(stringResource(R.string.minutes)) },
@@ -3459,11 +3462,11 @@ internal fun TimeEntryFormSheet(
             onDismiss = { editingDate = null },
             onConfirm = { date ->
                 if (field == TimeField.Start) {
-                    val newStart = startTime.with(date)
-                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime)
+                    val newStart = startTime.withDateIn(date, zone)
+                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime).inZone(zone)
                     startTime = newStart
                 } else {
-                    endTime = endTime.with(date)
+                    endTime = endTime.withDateIn(date, zone)
                     durationMinutes = java.time.Duration.between(startTime, endTime).toMinutes().toString()
                 }
                 editingDate = null
@@ -3873,7 +3876,7 @@ internal fun EntryValidationBanner(result: EntryTimeValidator.Result, durationHo
  * Format date for display
  */
 private fun formatDate(date: LocalDate, context: android.content.Context, zone: ZoneId, locale: Locale): String {
-    val today = LocalDate.now(zone)
+    val today = todayIn(zone)
     return when {
         date == today -> context.getString(R.string.today)
         date == today.minusDays(1) -> context.getString(R.string.yesterday)
@@ -3896,11 +3899,11 @@ internal fun formatTimeRange(
     nowLabel: String = "now",
     invalidLabel: String = "Invalid time",
 ): String {
-    val startValue = runCatching { ZonedDateTime.parse(start).withZoneSameInstant(zone) }.getOrNull()
+    val startValue = runCatching { ZonedDateTime.parse(start).inZone(zone) }.getOrNull()
         ?: return invalidLabel
     val startFormatted = startValue.format(hourMinuteFormatter)
     return if (end != null) {
-        val endValue = runCatching { ZonedDateTime.parse(end).withZoneSameInstant(zone) }.getOrNull()
+        val endValue = runCatching { ZonedDateTime.parse(end).inZone(zone) }.getOrNull()
             ?: return invalidLabel
         val endFormatted = endValue.format(hourMinuteFormatter)
         val startDate = startValue.toLocalDate()

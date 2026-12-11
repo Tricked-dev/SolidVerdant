@@ -29,7 +29,9 @@ import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.data.model.isLocalTimeEntryId
 import dev.tricked.solidverdant.data.remote.RemoteDataSource
 import dev.tricked.solidverdant.data.remote.TimeEntriesQuery
+import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.nextstep.StoppedEntries
 import dev.tricked.solidverdant.sync.ConflictSnapshot
 import dev.tricked.solidverdant.sync.CreatePayload
@@ -140,7 +142,7 @@ class TimeEntryRepository @Inject constructor(
         val pullStartedAtMs = clock.nowMs()
         val pageSize = MONTH_PAGE_SIZE
         var offset = 0
-        val queryEnd = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toString()
+        val queryEnd = month.plusMonths(1).atDay(1).startOfDayIn(zone).toInstant().toString()
         // Tombstoning (SV-020) must be scoped to exactly what was fetched: the union of every
         // returned id, bounded by the tightest [minStart, maxStart] actually observed across all
         // pages of this call. Widening either bound risks deleting a local row the fetch never
@@ -197,6 +199,8 @@ class TimeEntryRepository @Inject constructor(
     fun observeActiveEntry(orgId: String): Flow<TimeEntry?> = timeEntryDao.observeActive(orgId).map { entity ->
         entity?.toModel(timeEntryDao.tagIdsFor(entity.id).map { Tag(it) })
     }
+
+    suspend fun hasPendingActiveWrite(orgId: String): Boolean = timeEntryDao.hasPendingActiveWrite(orgId)
 
     /** Room's view of whether [entryId] is still running: false when it was stopped, deleted, or never cached. */
     suspend fun isEntryRunning(entryId: String): Boolean =
@@ -502,22 +506,24 @@ class TimeEntryRepository @Inject constructor(
         if (askNextStep) stoppedRow?.let { StoppedEntries.publish(it.toModel(emptyList())) }
     }
 
-    /**
-     * The Room row an entry snapshot refers to now. UI surfaces hold a [TimeEntry] captured
-     * before START/CREATE reconciliation rekeyed the row to its server id, so [entry].id can be
-     * retired. Rule: the exact id when that row exists; otherwise, for a `local-` id only, the row
-     * with the same organization, user and start (the identity a reconcile preserves); otherwise
-     * null. Callers must never write under a retired id: that resurrects a ghost row plus an
-     * outbox op that can only 404.
-     */
-    private suspend fun resolveCurrentId(entry: TimeEntry): String? = timeEntryDao.getById(entry.id)?.id
-        ?: entry.id.takeIf(::isLocalTimeEntryId)
-            ?.let { timeEntryDao.findByIdentity(entry.organizationId, entry.userId, entry.start)?.id }
+    private suspend fun resolveCurrentId(entry: TimeEntry, forEdit: Boolean = false): String? {
+        timeEntryDao.getById(entry.id)?.let { return it.id }
+        if (!isLocalTimeEntryId(entry.id)) return null
+        // START can adopt an existing timer with a different start, and the editor can
+        // change it again. Never use the timestamp to identify a retired running timer.
+        if (forEdit && isRunningTimeEntry(entry)) {
+            val serverId = database.lastStartRekey?.takeIf { it.first == entry.id }?.second ?: return null
+            return timeEntryDao.getById(serverId)?.takeIf {
+                it.organizationId == entry.organizationId && it.userId == entry.userId && it.end == null && !it.pendingDelete
+            }?.id
+        }
+        return timeEntryDao.findByIdentity(entry.organizationId, entry.userId, entry.start)?.id
+    }
 
     suspend fun updateEntry(entry: TimeEntry, tagIds: List<String>) {
         val now = clock.nowMs()
         database.withTransaction {
-            val targetId = checkNotNull(resolveCurrentId(entry)) {
+            val targetId = checkNotNull(resolveCurrentId(entry, forEdit = true)) {
                 "This entry no longer exists locally; refresh before editing it"
             }
             val normalizedEntry = entry.copy(id = targetId).withDerivedCompletedDuration()

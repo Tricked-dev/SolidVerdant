@@ -16,8 +16,10 @@ import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.domain.time.clipTimeEntryToLocalDay
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
+import dev.tricked.solidverdant.domain.time.todayIn
 import dev.tricked.solidverdant.reminder.currentOrganizationIdOrNull
 import dev.tricked.solidverdant.sync.SyncScheduler
 import dev.tricked.solidverdant.util.Clock
@@ -95,7 +97,7 @@ class ReviewDayViewModel @Inject constructor(
                     ReviewDayUiState(
                         loading = false,
                         hasOrganization = false,
-                        dateEpochDay = LocalDate.now(zone).toEpochDay(),
+                        dateEpochDay = todayIn(zone).toEpochDay(),
                         zone = zone,
                     ),
                 )
@@ -119,7 +121,7 @@ class ReviewDayViewModel @Inject constructor(
         handled: Set<String>,
     ): ReviewDayUiState {
         val nowInstant = Instant.ofEpochMilli(clock.nowMs())
-        val today = nowInstant.atZone(zone).toLocalDate()
+        val today = nowInstant.inZone(zone).toLocalDate()
         val dayFacts = buildDayFacts(entries, today, zone, nowInstant)
 
         val entriesById = entries.associateBy { it.id }
@@ -222,7 +224,7 @@ class ReviewDayViewModel @Inject constructor(
             return@launch
         }
         val now = Instant.ofEpochMilli(clock.nowMs())
-        val endInstant = now.atZone(zone).toLocalDate().atTime(hour, minute).atZone(zone).toInstant()
+        val endInstant = now.inZone(zone).toLocalDate().atTime(hour, minute).inZone(zone).toInstant()
         if (!endInstant.isAfter(startInstant) || endInstant.isAfter(now)) {
             _message.value = R.string.review_msg_invalid_end
             return@launch

@@ -29,9 +29,11 @@ import dev.tricked.solidverdant.data.repository.AuthRepository
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
 import dev.tricked.solidverdant.domain.time.timeEntryOverlapsLocalDateRange
 import dev.tricked.solidverdant.nextstep.StoppedEntries
@@ -902,7 +904,12 @@ class TrackingViewModel @Inject constructor(
      * Load the active time entry for the current user
      */
     private suspend fun loadActiveTimeEntry(organizationId: String, onlyIfChanged: Boolean = false) {
+        // Don't pin the pre-edit server start over Room. Check before the request, since sync
+        // can finish while the response is in flight and the UI's outbox flow may lag Room.
+        if (_uiState.value.isLoading) return
         val requestGeneration = ++activeEntryRequestGeneration
+        if (collectingOrganizationId == organizationId && timeEntryRepository.hasPendingActiveWrite(organizationId)) return
+        if (requestGeneration != activeEntryRequestGeneration) return
         authRepository.getActiveTimeEntry()
             .onSuccess { timeEntry ->
                 if (requestGeneration != activeEntryRequestGeneration) return@onSuccess
@@ -929,7 +936,8 @@ class TrackingViewModel @Inject constructor(
                 val currentTimeEntry = selectVisibleActiveEntry(local, polledTimeEntry)
                 setActivePollOverride(organizationId, currentTimeEntry)
                 if (onlyIfChanged &&
-                    currentTimeEntry?.id == _uiState.value.currentTimeEntry?.id
+                    currentTimeEntry?.id == local?.id &&
+                    currentTimeEntry?.start == local?.start
                 ) {
                     if (currentTimeEntry != null) {
                         TimeTrackingNotificationService.startTracking(
@@ -1309,7 +1317,7 @@ class TrackingViewModel @Inject constructor(
     private suspend fun loadEntriesOverlappingDate(organizationId: String, memberId: String, date: LocalDate): Result<List<TimeEntry>> =
         try {
             val zone = _uiState.value.zone
-            val queryEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toString()
+            val queryEnd = date.plusDays(1).startOfDayIn(zone).toInstant().toString()
             val now = Instant.ofEpochMilli(clock.nowMs())
             val matches = mutableListOf<TimeEntry>()
             val seenIds = mutableSetOf<String>()
@@ -2104,4 +2112,4 @@ class TrackingViewModel @Inject constructor(
 }
 
 internal fun historyEntryStartDate(entry: TimeEntry, zone: ZoneId): LocalDate? =
-    parseTimeEntryInstant(entry.start)?.atZone(zone)?.toLocalDate()
+    parseTimeEntryInstant(entry.start)?.inZone(zone)?.toLocalDate()

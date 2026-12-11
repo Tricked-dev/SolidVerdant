@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.ui.tracking.EntryTrustRules
 import java.time.Instant
 import java.time.LocalDate
@@ -143,7 +144,7 @@ private fun dispatchIfChanged(
 }
 
 private fun entryStartDate(entry: TimeEntry, zone: ZoneId): LocalDate? =
-    runCatching { java.time.ZonedDateTime.parse(entry.start).withZoneSameInstant(zone).toLocalDate() }.getOrNull()
+    runCatching { java.time.ZonedDateTime.parse(entry.start).inZone(zone).toLocalDate() }.getOrNull()
 
 private val ENTRY_TIME_FORMATTER = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
 private const val DRAGGED_ENTRY_ALPHA = 0.72f

@@ -88,6 +88,7 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.ui.components.EditTimeEntryDialog
@@ -726,13 +727,13 @@ private fun CalendarSplitDialog(entry: TimeEntry, zone: java.time.ZoneId, onDism
     val locale = appLocale()
     val originalStart = remember(entry.id, entry.start, zone) {
         runCatching {
-            ZonedDateTime.parse(entry.start, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone)
+            ZonedDateTime.parse(entry.start, DateTimeFormatter.ISO_DATE_TIME).inZone(zone)
         }.getOrNull()
     }
     val originalEnd = remember(entry.id, entry.end, zone) {
         entry.end?.let {
             runCatching {
-                ZonedDateTime.parse(it, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone)
+                ZonedDateTime.parse(it, DateTimeFormatter.ISO_DATE_TIME).inZone(zone)
             }.getOrNull()
         }
     }
@@ -813,7 +814,7 @@ private fun CalendarSplitDialog(entry: TimeEntry, zone: java.time.ZoneId, onDism
         confirmButton = {
             Button(
                 onClick = {
-                    val candidate = selectedDate.atTime(timeState.hour, timeState.minute).atZone(zone)
+                    val candidate = selectedDate.atTime(timeState.hour, timeState.minute).inZone(zone)
                     if (candidate.isAfter(originalStart) && candidate.isBefore(originalEnd)) {
                         onConfirm(candidate.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
                     } else {

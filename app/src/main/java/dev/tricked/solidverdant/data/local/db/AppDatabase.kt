@@ -41,6 +41,10 @@ private const val DATABASE_VERSION_8 = 8
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
+    // An open timer editor can outlive START reconciliation. Keep the exact id change
+    // for its lifetime in this process. Both accessors run inside Room transactions.
+    internal var lastStartRekey: Pair<String, String>? = null
+
     abstract fun timeEntryDao(): TimeEntryDao
     abstract fun catalogDao(): CatalogDao
     abstract fun outboxDao(): OutboxDao

@@ -63,6 +63,7 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.ui.components.EntryBlock
 import dev.tricked.solidverdant.ui.components.LoadingState
@@ -395,7 +396,7 @@ fun DayTimeline(
     scrollState: ScrollState? = null,
     fillViewport: Boolean = false,
 ) {
-    val today = now.atZone(zone).toLocalDate()
+    val today = now.inZone(zone).toLocalDate()
     val noDescription = stringResource(R.string.calendar_entry_untitled)
     val initialScrollHours = calendarInitialScrollHours(now, zone, settings).toFloat()
     val initialScroll = with(LocalDensity.current) {

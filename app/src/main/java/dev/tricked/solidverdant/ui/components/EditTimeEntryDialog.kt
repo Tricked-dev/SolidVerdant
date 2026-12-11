@@ -73,12 +73,15 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.domain.time.formatTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
+import dev.tricked.solidverdant.domain.time.withDateIn
 import dev.tricked.solidverdant.ui.theme.Dimens
 import dev.tricked.solidverdant.ui.tracking.EntryTimeValidator
 import dev.tricked.solidverdant.ui.tracking.EntryTrustRules
 import dev.tricked.solidverdant.ui.tracking.EntryValidationBanner
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -118,16 +121,16 @@ fun EditTimeEntryDialog(
     }
     val isBreakEntry = isBreak || entry?.type == TimeEntryType.BREAK
     val originalStart = remember(entry?.id, suggestedStart, zone) {
-        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone) }
-            ?: (suggestedStart ?: ZonedDateTime.now(zone).minusHours(1))
+        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).inZone(zone) }
+            ?: (suggestedStart ?: Instant.now().inZone(zone).minusHours(1))
                 .withSecond(0).withNano(0)
     }
     val originalEnd = remember(entry?.id, suggestedEnd, suggestedStart, zone) {
         when {
-            suggestedEnd != null -> suggestedEnd.withZoneSameInstant(zone)
-            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone)
-            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong())
-            else -> ZonedDateTime.now(originalStart.zone).withSecond(0).withNano(0)
+            suggestedEnd != null -> suggestedEnd.inZone(zone)
+            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).inZone(zone)
+            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong()).inZone(zone)
+            else -> Instant.now().inZone(zone).withSecond(0).withNano(0)
                 .let { if (it.isAfter(originalStart)) it else originalStart.plusMinutes(1) }
         }
     }
@@ -180,7 +183,7 @@ fun EditTimeEntryDialog(
     fun setDuration(minutes: Long) {
         val safeMinutes = minutes.coerceAtLeast(1)
         durationMinutes = safeMinutes.toString()
-        endTime = startTime.plusMinutes(safeMinutes)
+        endTime = startTime.plusMinutes(safeMinutes).inZone(zone)
     }
 
     fun beginCatalogCreation(
@@ -333,7 +336,7 @@ fun EditTimeEntryDialog(
                                         durationMinutes = value
                                         value.toLongOrNull()
                                             ?.takeIf { it >= MINIMUM_DURATION_MINUTES }
-                                            ?.let { endTime = startTime.plusMinutes(it) }
+                                            ?.let { endTime = startTime.plusMinutes(it).inZone(zone) }
                                     }
                                 },
                                 label = { Text(stringResource(R.string.minutes)) },
@@ -532,11 +535,11 @@ fun EditTimeEntryDialog(
             onDismiss = { editingDate = null },
             onConfirm = { date ->
                 if (field == TimeField.Start) {
-                    val newStart = startTime.with(date)
-                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime)
+                    val newStart = startTime.withDateIn(date, zone)
+                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime).inZone(zone)
                     startTime = newStart
                 } else {
-                    endTime = endTime.with(date)
+                    endTime = endTime.withDateIn(date, zone)
                     durationMinutes = java.time.Duration.between(startTime, endTime).toMinutes().toString()
                 }
                 editingDate = null

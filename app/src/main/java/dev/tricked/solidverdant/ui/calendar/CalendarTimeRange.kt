@@ -7,7 +7,9 @@
 package dev.tricked.solidverdant.ui.calendar
 
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.domain.time.inZone
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -41,8 +43,8 @@ fun calendarTimeRangeForDrag(
     val endSecond = snapToSlot(maxOf(lowSecond, highSecond), slotSeconds)
         .coerceIn(startSecond + slotSeconds, secondsInGrid)
     return CalendarTimeRange(
-        start = grid.start.plusSeconds(startSecond).atZone(zone),
-        end = grid.start.plusSeconds(endSecond).atZone(zone),
+        start = grid.start.plusSeconds(startSecond).inZone(zone),
+        end = grid.start.plusSeconds(endSecond).inZone(zone),
     )
 }
 
@@ -60,7 +62,7 @@ fun calendarTimeAtGridPosition(
     val slotSeconds = normalized.snapMinutes * SECONDS_PER_MINUTE
     val maxSecond = if (allowDayEnd) grid.seconds else (grid.seconds - slotSeconds).coerceAtLeast(0L)
     val second = snapToSlot(calendarGridSecond(y, gridHeightPx, grid.seconds), slotSeconds).coerceIn(0L, maxSecond)
-    return grid.start.plusSeconds(second).atZone(zone)
+    return grid.start.plusSeconds(second).inZone(zone)
 }
 
 /** Preserve an entry's complete duration while moving its start across local calendar days. */
@@ -76,7 +78,7 @@ fun calendarEntryRangeAt(entry: TimeEntry, targetStart: ZonedDateTime): Calendar
 fun defaultCalendarTimeRange(
     day: LocalDate,
     zone: ZoneId,
-    now: ZonedDateTime = ZonedDateTime.now(zone),
+    now: ZonedDateTime = Instant.now().inZone(zone),
     settings: CalendarGridSettings = CalendarGridSettings(),
 ): CalendarTimeRange {
     val grid = calendarGridBounds(day, zone, settings)
@@ -89,7 +91,7 @@ fun defaultCalendarTimeRange(
         grid.start
     }
     val start = preferredStart.coerceIn(grid.start, grid.end.minusSeconds(duration))
-    return CalendarTimeRange(start = start.atZone(zone), end = start.plusSeconds(duration).atZone(zone))
+    return CalendarTimeRange(start = start.inZone(zone), end = start.plusSeconds(duration).inZone(zone))
 }
 
 private fun calendarGridSecond(y: Float, gridHeightPx: Float, secondsInGrid: Long): Long {

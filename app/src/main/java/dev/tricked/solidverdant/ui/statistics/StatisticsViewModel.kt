@@ -20,6 +20,8 @@ import dev.tricked.solidverdant.data.repository.AuthRepository
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
+import dev.tricked.solidverdant.domain.time.startOfDayIn
+import dev.tricked.solidverdant.domain.time.todayIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -192,7 +194,7 @@ class StatisticsViewModel @Inject constructor(
         emit(RemoteEntries(isLoading = true))
         val entries = mutableListOf<TimeEntry>()
         val start = statisticsFetchStart
-        val end = range.endInclusive.plusDays(1).atStartOfDay(zone).toInstant().toString()
+        val end = range.endInclusive.plusDays(1).startOfDayIn(zone).toInstant().toString()
         val pageSize = REMOTE_PAGE_SIZE
         var offset = 0
         while (true) {
@@ -276,7 +278,7 @@ class StatisticsViewModel @Inject constructor(
                 }
                     .flatMapLatest { (range, policy) ->
                         val zone = policy.zone
-                        val resolved = range.resolve(LocalDate.now(zone), policy.firstDayOfWeek)
+                        val resolved = range.resolve(todayIn(zone), policy.firstDayOfWeek)
                         val previous = previousPeriod(resolved)
                         val fetchRange = previous.start..resolved.endInclusive
                         combine(

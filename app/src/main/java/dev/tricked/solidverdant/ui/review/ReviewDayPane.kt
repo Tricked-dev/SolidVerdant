@@ -52,11 +52,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import dev.tricked.solidverdant.R
+import dev.tricked.solidverdant.domain.time.inZone
+import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
 import dev.tricked.solidverdant.ui.localization.appLocale
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -482,10 +483,5 @@ private const val SECONDS_PER_HOUR = 3600
 private const val SECONDS_PER_MINUTE = 60
 
 /** Format an ISO instant string as a local wall-clock time, or null if it cannot be parsed. */
-private fun formatClock(iso: String, zone: ZoneId, locale: Locale): String? = runCatching {
-    OffsetDateTime.parse(iso).atZoneSameInstant(zone).toLocalTime()
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
-}.recoverCatching {
-    java.time.Instant.parse(iso).atZone(zone).toLocalTime()
-        .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
-}.getOrNull()
+private fun formatClock(iso: String, zone: ZoneId, locale: Locale): String? = parseTimeEntryInstant(iso)?.inZone(zone)?.toLocalTime()
+    ?.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))

@@ -9,6 +9,7 @@ package dev.tricked.solidverdant.ui.calendar
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.domain.time.LocalDayTimeSlice
 import dev.tricked.solidverdant.domain.time.clipTimeEntryToLocalDay
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.timeEntryDurationSeconds
 import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
 import java.time.DayOfWeek
@@ -47,7 +48,7 @@ fun monthGridWeeks(month: YearMonth, weekStart: DayOfWeek = DayOfWeek.MONDAY): L
  */
 fun entryLocalDate(entry: TimeEntry, zone: ZoneId): LocalDate? = try {
     ZonedDateTime.parse(entry.start, DateTimeFormatter.ISO_DATE_TIME)
-        .withZoneSameInstant(zone)
+        .inZone(zone)
         .toLocalDate()
 } catch (_: Exception) {
     null

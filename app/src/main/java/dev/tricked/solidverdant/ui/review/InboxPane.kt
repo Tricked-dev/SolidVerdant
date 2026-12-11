@@ -74,11 +74,12 @@ import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.domain.inbox.InboxIssue
 import dev.tricked.solidverdant.domain.inbox.InboxIssueType
 import dev.tricked.solidverdant.domain.inbox.MissingField
+import dev.tricked.solidverdant.domain.time.inZone
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.ui.components.EditTimeEntryDialog
 import dev.tricked.solidverdant.ui.localization.appLocale
 import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -222,7 +223,7 @@ private fun InboxIssueList(
     val dayGroups = remember(state.issues, zone) {
         state.issues
             .filterNot { it.type == InboxIssueType.CONFLICT }
-            .groupBy { Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() }
+            .groupBy { Instant.ofEpochMilli(it.startMs).inZone(zone).toLocalDate() }
             .toSortedMap(compareByDescending { it }) // newest day first
     }
 
@@ -240,7 +241,7 @@ private fun InboxIssueList(
                     date = date,
                     onDismissAll = { viewModel.dismissDay(issues) },
                     onDismissBefore = {
-                        viewModel.dismissBefore(date.atStartOfDay(zone).toInstant().toEpochMilli())
+                        viewModel.dismissBefore(date.startOfDayIn(zone).toInstant().toEpochMilli())
                     },
                 )
             }
@@ -720,14 +721,14 @@ private fun entrySubject(entry: TimeEntry, projectsById: Map<String, Project>): 
 private fun horizonChipLabel(horizonStartMs: Long?, zone: ZoneId, locale: Locale): String = if (horizonStartMs == null) {
     stringResource(R.string.inbox_horizon_everything)
 } else {
-    val date = OffsetDateTime.ofInstant(Instant.ofEpochMilli(horizonStartMs), zone)
+    val date = Instant.ofEpochMilli(horizonStartMs).inZone(zone)
         .format(DateTimeFormatter.ofPattern("d MMM", locale))
     stringResource(R.string.inbox_horizon_chip_since, date)
 }
 
 private fun timeRangeText(startMs: Long, endMs: Long, zone: ZoneId, locale: Locale, dateTimeTemplate: String): String {
-    val start = OffsetDateTime.ofInstant(Instant.ofEpochMilli(startMs), zone)
-    val end = OffsetDateTime.ofInstant(Instant.ofEpochMilli(endMs), zone)
+    val start = Instant.ofEpochMilli(startMs).inZone(zone)
+    val end = Instant.ofEpochMilli(endMs).inZone(zone)
     val timeFormat = DateTimeFormatter.ofPattern("HH:mm", locale)
     val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     val startText = dateTimeTemplate.format(start.format(dateFormat), start.format(timeFormat))
@@ -755,4 +756,4 @@ private const val MILLIS_PER_MINUTE = 60_000L
 private const val MINUTES_PER_HOUR = 60
 
 private fun isoOf(epochMs: Long, zone: ZoneId): String =
-    OffsetDateTime.ofInstant(Instant.ofEpochMilli(epochMs), zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+    Instant.ofEpochMilli(epochMs).inZone(zone).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)

@@ -274,7 +274,7 @@ class SyncWorker @AssistedInject constructor(
             payload.description,
             startTime = payload.start,
         ).getOrThrow()
-        return reconcile(op.timeEntryId, server, fallbackTagIds = payload.tagIds)
+        return reconcile(op, server, fallbackTagIds = payload.tagIds)
     }
 
     private suspend fun processCreate(op: OutboxEntity): Outcome.Success {
@@ -314,7 +314,7 @@ class SyncWorker @AssistedInject constructor(
                 payload.tagIds,
             ).getOrThrow()
         }
-        return reconcile(op.timeEntryId, server, fallbackTagIds = payload.tagIds)
+        return reconcile(op, server, fallbackTagIds = payload.tagIds)
     }
 
     private suspend fun processStop(op: OutboxEntity): Outcome.Success {
@@ -535,16 +535,28 @@ class SyncWorker @AssistedInject constructor(
         return matches
     }
 
-    private suspend fun reconcile(localId: String, server: TimeEntry, fallbackTagIds: List<String>? = null): Outcome.Success {
+    private suspend fun reconcile(op: OutboxEntity, server: TimeEntry, fallbackTagIds: List<String>? = null): Outcome.Success {
+        val localId = op.timeEntryId
         var rekeyedTo: String? = null
         database.withTransaction {
+            // An edit can be queued after this drain took its snapshot. Acknowledging START
+            // as the latest state would erase that edit and mark it superseded on the next run.
+            // Capture it before rekey, which can merge with a row already fetched by a pull.
+            val pending = if (outboxDao.countNewerPending(localId, op.id) > 0) timeEntryDao.getById(localId) else null
+            val pendingTags = pending?.let { timeEntryDao.tagIdsFor(localId) }
             if (localId != server.id) {
                 // The authoritative row may already have arrived through a pull while this local
                 // START/CREATE was waiting. TimeEntryDao.rekey merges that collision safely; then
                 // every dependent outbox operation moves to the authoritative id atomically.
                 timeEntryDao.rekey(localId, server.id)
                 outboxDao.rekeyReferences(localId, server.id)
+                if (op.opType == OutboxOpType.START) database.lastStartRekey = localId to server.id
                 rekeyedTo = server.id
+            }
+            if (pending != null) {
+                timeEntryDao.upsert(pending.copy(id = server.id))
+                timeEntryDao.replaceTagRefs(server.id, pendingTags.orEmpty())
+                return@withTransaction
             }
             // The user may have soft-deleted this entry while its START/CREATE was in flight; the
             // queued DELETE follows once this reply lands, so the row must stay hidden until then.

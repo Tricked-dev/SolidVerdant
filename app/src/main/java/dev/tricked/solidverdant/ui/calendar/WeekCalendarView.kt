@@ -59,6 +59,7 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.ui.components.EntryBlock
 import dev.tricked.solidverdant.ui.components.LoadingState
@@ -153,7 +154,7 @@ private fun WeekCalendarContent(
         days.any { day -> state.bucketsByDate[day]?.entries.orEmpty().any(::isRunningTimeEntry) }
     }
     val now = rememberCalendarNow(secondPrecision = hasRunningEntries)
-    val today = now.atZone(zone).toLocalDate()
+    val today = now.inZone(zone).toLocalDate()
     val locale = appLocale()
 
     // Precompute the per-day layouts once per data change rather than inside the render loop.

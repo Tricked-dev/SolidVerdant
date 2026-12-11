@@ -1609,6 +1609,52 @@ class SyncWorkerTest {
         db,
     )
 
+    @Test fun open_editor_follows_adopted_timer_even_when_another_entry_matches_the_original_start() = runTest {
+        val repository = repository()
+        val local = repository.startEntry("org1", "m1", "u1", null, null, "work", emptyList())
+        remote.active = local.copy(id = "adopted", start = "2026-12-11T20:00:00Z")
+        assertEquals(ListenableWorker.Result.success(), buildWorker().doWork())
+        db.timeEntryDao().upsert(local.copy(id = "other").toEntity(updatedAt = 1L, syncState = SyncState.SYNCED))
+
+        val adjusted = "2026-12-11T19:14:00Z"
+        repository.updateEntry(local.copy(start = adjusted), emptyList())
+
+        assertEquals("adopted", db.outboxDao().peekPending().single().timeEntryId)
+        assertEquals(adjusted, db.timeEntryDao().getById("adopted")?.start)
+        assertEquals(local.start, db.timeEntryDao().getById("other")?.start)
+        assertTrue(repository.hasPendingActiveWrite("org1"))
+        db.outboxDao().deadLetterByEntryId("adopted", "rejected")
+        assertFalse(repository.hasPendingActiveWrite("org1"))
+    }
+
+    @Test fun start_reply_preserves_edited_start_until_update_retry_succeeds() = runTest {
+        val repository = repository()
+        val local = repository.startEntry("org1", "m1", "u1", null, null, "work", emptyList())
+        val adjusted = java.time.Instant.parse(local.start).minusSeconds(3600).toString()
+        repository.updateEntry(local.copy(start = adjusted), listOf("tag-1"))
+        db.timeEntryDao().upsert(local.copy(id = "server-1").toEntity(updatedAt = 1L, syncState = SyncState.SYNCED))
+        assertEquals(local.id, db.timeEntryDao().getActive("org1")?.id)
+        assertEquals(adjusted, repository.observeActiveEntry("org1").first()?.start)
+        nowMs++
+        remote.updateError = IOException("offline")
+
+        assertEquals(ListenableWorker.Result.retry(), buildWorker().doWork())
+        val pending = requireNotNull(db.timeEntryDao().getById("server-1"))
+        assertEquals(adjusted, pending.start)
+        assertEquals(SyncState.PENDING, pending.syncState)
+        assertEquals(listOf("tag-1"), db.timeEntryDao().tagIdsFor(pending.id))
+        assertEquals(pending.id, db.outboxDao().peekPending().single().timeEntryId)
+
+        remote.updateError = null
+        var received: TimeEntry? = null
+        remote.updateResult = { it.also { entry -> received = entry } }
+        assertEquals(ListenableWorker.Result.success(), buildWorker().doWork())
+        assertEquals(adjusted, received?.start)
+        assertNull(received?.end)
+        assertEquals(SyncState.SYNCED, db.timeEntryDao().getById(pending.id)?.syncState)
+        assertTrue(db.outboxDao().peekAll().isEmpty())
+    }
+
     @Test fun start_reply_keeps_a_soft_delete_that_landed_while_the_start_was_in_flight() = runTest {
         val repository = repository()
         val local = repository.startEntry("org1", "m1", "u1", null, null, "work", emptyList())

@@ -1092,6 +1092,7 @@ class TimeEntryRepositoryWriteTest {
     private suspend fun simulateRekey(local: TimeEntry, serverId: String, pendingDelete: Boolean = false) {
         db.timeEntryDao().rekey(local.id, serverId)
         db.outboxDao().rekeyReferences(local.id, serverId)
+        db.lastStartRekey = local.id to serverId
         db.outboxDao().peekAll().forEach { db.outboxDao().delete(it) }
         db.timeEntryDao().upsert(
             local.copy(id = serverId).toEntity(updatedAt = 2L, syncState = SyncState.SYNCED, pendingDelete = pendingDelete),
@@ -1102,7 +1103,9 @@ class TimeEntryRepositoryWriteTest {
         val local = repo.startEntry("org1", "m", "u", null, null, "draft", emptyList())
         simulateRekey(local, "server-1")
 
-        repo.updateEntry(local.copy(description = "edited"), tagIds = listOf("t1"))
+        val adjusted = "2026-12-11T19:14:00Z"
+        repo.updateEntry(local.copy(description = "edited", start = adjusted), tagIds = listOf("t1"))
+        assertEquals(adjusted, db.timeEntryDao().getById("server-1")?.start)
 
         assertNull("no ghost row under the retired id", db.timeEntryDao().getById(local.id))
         assertEquals("edited", db.timeEntryDao().getById("server-1")?.description)
@@ -1110,6 +1113,7 @@ class TimeEntryRepositoryWriteTest {
         val op = db.outboxDao().peekAll().single()
         assertEquals(OutboxOpType.UPDATE, op.opType)
         assertEquals("server-1", op.timeEntryId)
+        assertEquals(adjusted, testJson.decodeFromString<UpdatePayload>(op.payloadJson).start)
     }
 
     @Test fun updateEntry_with_an_unresolvable_local_id_throws_and_writes_nothing() = runTest {

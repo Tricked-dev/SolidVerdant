@@ -23,6 +23,12 @@ private val conflictJson = Json {
     ignoreUnknownKeys = true
 }
 
+// A pull may cache the server copy while START is still assigning its id. An earlier
+// start chosen locally must win until the queued write succeeds or becomes terminal.
+private const val ACTIVE = "organizationId = :orgId AND type = 'work' AND end IS NULL AND pendingDelete = 0"
+private const val PENDING_WRITE = "EXISTS (SELECT 1 FROM outbox WHERE timeEntryId = time_entries.id AND deadLettered = 0)"
+private const val ACTIVE_ENTRY = "SELECT * FROM time_entries WHERE $ACTIVE ORDER BY $PENDING_WRITE DESC, start DESC LIMIT 1"
+
 @Dao
 interface TimeEntryDao {
     @Query("SELECT * FROM time_entries WHERE organizationId = :orgId ORDER BY start DESC")
@@ -31,9 +37,7 @@ interface TimeEntryDao {
     @Query("SELECT * FROM time_entries WHERE organizationId = :orgId AND pendingDelete = 0 ORDER BY start DESC")
     fun observeVisibleEntries(orgId: String): Flow<List<TimeEntryEntity>>
 
-    @Query(
-        "SELECT * FROM time_entries WHERE organizationId = :orgId AND type = 'work' AND end IS NULL AND pendingDelete = 0 ORDER BY start DESC LIMIT 1",
-    )
+    @Query(ACTIVE_ENTRY)
     fun observeActive(orgId: String): Flow<TimeEntryEntity?>
 
     @Query("SELECT * FROM time_entries WHERE id = :id")
@@ -49,10 +53,11 @@ interface TimeEntryDao {
     )
     suspend fun findByIdentity(orgId: String, userId: String, start: String): TimeEntryEntity?
 
-    @Query(
-        "SELECT * FROM time_entries WHERE organizationId = :orgId AND type = 'work' AND end IS NULL AND pendingDelete = 0 ORDER BY start DESC LIMIT 1",
-    )
+    @Query(ACTIVE_ENTRY)
     suspend fun getActive(orgId: String): TimeEntryEntity?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM time_entries WHERE $ACTIVE AND $PENDING_WRITE)")
+    suspend fun hasPendingActiveWrite(orgId: String): Boolean
 
     @Query("SELECT * FROM time_entries WHERE organizationId = :orgId AND syncState = 'CONFLICT' ORDER BY start DESC")
     fun observeConflicts(orgId: String): Flow<List<TimeEntryEntity>>

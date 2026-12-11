@@ -26,6 +26,8 @@ import dev.tricked.solidverdant.domain.inbox.resolveHorizonStartMs
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.domain.time.resolveTimeEntryInterval
+import dev.tricked.solidverdant.domain.time.startOfDayIn
+import dev.tricked.solidverdant.domain.time.todayIn
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +46,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.DayOfWeek
-import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -444,11 +445,11 @@ class InboxViewModel @Inject constructor(
         val policy = currentPolicy
         val startMs: Long? = when (option) {
             HorizonOption.TODAY ->
-                LocalDate.now(policy.zone).atStartOfDay(policy.zone).toInstant().toEpochMilli()
+                todayIn(policy.zone).startOfDayIn(policy.zone).toInstant().toEpochMilli()
             HorizonOption.THIS_WEEK -> {
-                val today = LocalDate.now(policy.zone)
+                val today = todayIn(policy.zone)
                 val daysBack = ((today.dayOfWeek.value - policy.firstDayOfWeek.value) + DAYS_PER_WEEK) % DAYS_PER_WEEK
-                today.minusDays(daysBack.toLong()).atStartOfDay(policy.zone).toInstant().toEpochMilli()
+                today.minusDays(daysBack.toLong()).startOfDayIn(policy.zone).toInstant().toEpochMilli()
             }
             HorizonOption.LAST_30_DAYS -> clock.nowMs() - TimeUnit.DAYS.toMillis(LAST_N_DAYS.toLong())
             HorizonOption.EVERYTHING -> null

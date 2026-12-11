@@ -8,6 +8,10 @@ package dev.tricked.solidverdant.domain.time
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -17,6 +21,31 @@ class TimeEntryTimestampTest {
     @Test fun `local wall time is written as UTC seconds with a Z suffix`() {
         val local = ZonedDateTime.of(2026, 7, 6, 10, 30, 0, 0, amsterdam)
         assertEquals("2026-07-06T08:30:00Z", formatTimeEntryInstant(local))
+    }
+
+    @Test fun `Alberta running start and elapsed agree with the December wall clock`() {
+        val now = Instant.parse("2026-12-11T21:42:09Z")
+        for (name in listOf("America/Edmonton", "Canada/Mountain")) {
+            val zone = ZoneId.of(name)
+            val start = now.inZone(zone).withHour(13).withMinute(14).withSecond(0)
+            assertEquals("2026-12-11T19:14:00Z", formatTimeEntryInstant(start))
+            assertEquals(Duration.parse("PT2H28M9S"), Duration.between(start.toInstant(), now))
+            assertEquals(LocalDateTime.parse("2026-12-11T15:42:09"), now.inZone(zone).toLocalDateTime())
+        }
+    }
+
+    @Test fun `Alberta skips the 2026 rollback without changing past winters or Denver`() {
+        val zone = ZoneId.of("America/Edmonton")
+        val firstDay = LocalDate.of(2026, 11, 1)
+        assertEquals(Duration.ofHours(24), Duration.between(firstDay.startOfDayIn(zone), firstDay.plusDays(1).startOfDayIn(zone)))
+        assertEquals(2, Instant.parse("2026-11-01T08:00:00Z").inZone(zone).hour)
+        val winter = LocalDateTime.parse("2025-12-11T13:14:00").inZone(zone)
+        assertEquals("2025-12-11T20:14:00Z", formatTimeEntryInstant(winter))
+        val moved = winter.withDateIn(LocalDate.of(2026, 12, 11), zone)
+        assertEquals("2026-12-11T19:14:00Z", formatTimeEntryInstant(moved))
+        assertEquals(winter, moved.withDateIn(winter.toLocalDate(), zone))
+        val denver = moved.toLocalDateTime().inZone(ZoneId.of("America/Denver"))
+        assertEquals("2026-12-11T20:14:00Z", formatTimeEntryInstant(denver))
     }
 
     @Test fun `sub-second precision is dropped so the string matches server echoes`() {

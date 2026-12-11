@@ -19,7 +19,9 @@ import dev.tricked.solidverdant.data.repository.TimeEntryReader
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isWorkTimeEntry
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -117,13 +119,13 @@ class CalendarViewModel @Inject constructor(
     private val zone: ZoneId get() = currentPolicy.zone
     private val weekStart: DayOfWeek get() = currentPolicy.firstDayOfWeek
     private fun nowInstant(): Instant = Instant.ofEpochMilli(clock.nowMs())
-    private fun today(): LocalDate = nowInstant().atZone(zone).toLocalDate()
+    private fun today(): LocalDate = nowInstant().inZone(zone).toLocalDate()
 
     private val _uiState = MutableStateFlow(
         CalendarUiState(
             zone = currentPolicy.zone,
             weekStart = currentPolicy.firstDayOfWeek,
-            visibleMonth = YearMonth.from(nowInstant().atZone(currentPolicy.zone)),
+            visibleMonth = YearMonth.from(nowInstant().inZone(currentPolicy.zone)),
             selectedDate = today(),
             weekAnchor = today(),
         ),
@@ -512,8 +514,8 @@ class CalendarViewModel @Inject constructor(
     ): Pair<Long, Long>? {
         val days = visibleDaysFor(mode, anchor, dayCount, startOfWeek)
         if (days.isEmpty()) return null
-        val start = days.first().atStartOfDay(rangeZone).toInstant().toEpochMilli()
-        val end = days.last().plusDays(1).atStartOfDay(rangeZone).toInstant().toEpochMilli()
+        val start = days.first().startOfDayIn(rangeZone).toInstant().toEpochMilli()
+        val end = days.last().plusDays(1).startOfDayIn(rangeZone).toInstant().toEpochMilli()
         return start to end
     }
 
