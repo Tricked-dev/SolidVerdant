@@ -19,10 +19,13 @@ import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.service.TimeTrackingNotificationService
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.spyk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -293,12 +296,17 @@ class TrackingViewModelRunningEntryTest {
         coEvery { authRepository.getActiveTimeEntry() } returns Result.success(active)
         coEvery { repository.undoDelete(any(), any()) } returns true
         cacheActiveEntry()
+        // Keep the notification preference and widget write on the test scheduler so the
+        // virtual undo window cannot expire while DataStore is still doing disk I/O.
+        settings = spyk(settings)
+        every { settings.alwaysShowNotification } returns flowOf(false)
+        coEvery { settings.setWidgetTrackingState(any(), any(), any(), any(), any()) } just Runs
         val viewModel = viewModel(repository, authRepository)
 
         viewModel.deleteTimeEntry(active.id)
         dispatcher.scheduler.runCurrent()
-        // The delete finishes after the notification and widget are updated.
-        viewModel.uiState.first { !it.isLoading }
+        assertFalse(viewModel.uiState.value.isLoading)
+        coVerify { settings.setWidgetTrackingState(false, any(), any(), any(), any()) }
 
         assertFalse(viewModel.uiState.value.isTracking)
         assertNull(viewModel.uiState.value.currentTimeEntry)

@@ -23,6 +23,7 @@ import dev.tricked.solidverdant.sync.CreatePayload
 import dev.tricked.solidverdant.sync.StopPayload
 import dev.tricked.solidverdant.sync.UpdatePayload
 import dev.tricked.solidverdant.util.Clock
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -477,8 +478,8 @@ class TimeEntryRepositoryWriteTest {
         db.timeEntryDao().upsert(entry.toEntity(1L, SyncState.SYNCED))
         db.timeEntryDao().replaceTagRefs(entry.id, listOf("t1"))
 
-        val emissions = mutableListOf<List<TimeEntry>>()
-        val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+        val emissions = java.util.concurrent.CopyOnWriteArrayList<List<TimeEntry>>()
+        val collector = launch(kotlinx.coroutines.Dispatchers.Default) {
             repo.observeTimeEntries("org1").collect { emissions += it }
         }
         awaitUntil { emissions.size == 1 }
@@ -490,7 +491,7 @@ class TimeEntryRepositoryWriteTest {
         db.timeEntryDao().upsert(entry.copy(description = "edited").toEntity(2L, SyncState.SYNCED))
         awaitUntil { emissions.size >= 2 }
         kotlinx.coroutines.delay(200)
-        collector.cancel()
+        collector.cancelAndJoin()
 
         assertEquals(2, emissions.size)
         assertEquals("edited", emissions.last().single().description)
