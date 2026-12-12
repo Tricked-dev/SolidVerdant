@@ -56,6 +56,7 @@ roborazzi = "1.71.0"
 retrofitKotlinxSerializationJson = "1.0.0"
 room = "2.8.4"
 spotless = "8.9.0"
+threetenbp = "1.7.5"
 timber = "5.0.1"
 # @keep
 targetSdk = "37"
@@ -147,6 +148,7 @@ room-compiler = { group = "androidx.room", name = "room-compiler", version.ref =
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+threetenbp = { module = "org.threeten:threetenbp", version.ref = "threetenbp" }
 timber = { group = "com.jakewharton.timber", name = "timber", version.ref = "timber" }
 turbine = { group = "app.cash.turbine", name = "turbine", version.ref = "turbine" }
 

@@ -1976,6 +1976,25 @@ class SyncWorkerTest {
         db,
     )
 
+    @Test fun open_editor_follows_adopted_timer_even_when_another_entry_matches_the_original_start() = runTest {
+        val repository = repository()
+        val local = repository.startEntry("org1", "m1", "u1", null, null, "work", emptyList())
+        remote.active = local.copy(id = "adopted")
+        assertEquals(ListenableWorker.Result.success(), buildWorker().doWork())
+        val other = local.copy(id = "other", end = java.time.Instant.parse(local.start).plusSeconds(60).toString())
+        db.timeEntryDao().upsert(other.toEntity(updatedAt = 1L, syncState = SyncState.SYNCED))
+
+        val adjusted = "2026-12-11T19:14:00Z"
+        assertEquals("adopted", repository.updateEntry(local.copy(start = adjusted), emptyList()).id)
+
+        assertEquals("adopted", db.outboxDao().peekPending().single().timeEntryId)
+        assertEquals(adjusted, db.timeEntryDao().getById("adopted")?.start)
+        assertEquals(local.start, db.timeEntryDao().getById("other")?.start)
+        assertTrue(repository.hasPendingActiveWrite("org1"))
+        db.outboxDao().deadLetterByEntryId("adopted", "rejected")
+        assertFalse(repository.hasPendingActiveWrite("org1"))
+    }
+
     @Test fun start_reply_keeps_a_soft_delete_that_landed_while_the_start_was_in_flight() = runTest {
         val repository = repository()
         val local = repository.startEntry("org1", "m1", "u1", null, null, "work", emptyList())

@@ -31,8 +31,8 @@ data class LocalDayTimeSlice(val date: LocalDate, val start: Instant, val endExc
  */
 fun clipTimeEntryToLocalDay(entry: TimeEntry, day: LocalDate, zone: ZoneId, now: Instant): LocalDayTimeSlice? {
     val interval = resolveTimeEntryInterval(entry, now) ?: return null
-    val dayStart = day.atStartOfDay(zone).toInstant()
-    val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+    val dayStart = day.startOfDayIn(zone).toInstant()
+    val dayEnd = day.plusDays(1).startOfDayIn(zone).toInstant()
     val clippedStart = maxOf(interval.first, dayStart)
     val clippedEnd = minOf(interval.second, dayEnd)
     if (!clippedEnd.isAfter(clippedStart)) return null
@@ -43,11 +43,11 @@ fun clipTimeEntryToLocalDay(entry: TimeEntry, day: LocalDate, zone: ZoneId, now:
 fun timeEntryLocalDaySlices(entry: TimeEntry, zone: ZoneId, now: Instant): List<LocalDayTimeSlice> {
     val interval = resolveTimeEntryInterval(entry, now) ?: return emptyList()
     val slices = mutableListOf<LocalDayTimeSlice>()
-    var day = interval.first.atZone(zone).toLocalDate()
+    var day = interval.first.inZone(zone).toLocalDate()
     while (true) {
-        val dayStart = day.atStartOfDay(zone).toInstant()
+        val dayStart = day.startOfDayIn(zone).toInstant()
         if (!dayStart.isBefore(interval.second)) break
-        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+        val dayEnd = day.plusDays(1).startOfDayIn(zone).toInstant()
         val clippedStart = maxOf(interval.first, dayStart)
         val clippedEnd = minOf(interval.second, dayEnd)
         if (clippedEnd.isAfter(clippedStart)) {
@@ -68,8 +68,8 @@ fun timeEntryDurationSeconds(entry: TimeEntry, now: Instant): Long? {
 fun timeEntryOverlapsLocalDateRange(entry: TimeEntry, startDate: LocalDate?, endDate: LocalDate?, zone: ZoneId, now: Instant): Boolean {
     if (startDate == null && endDate == null) return true
     val interval = resolveTimeEntryInterval(entry, now) ?: return false
-    val rangeStart = startDate?.atStartOfDay(zone)?.toInstant()
-    val rangeEndExclusive = endDate?.plusDays(1)?.atStartOfDay(zone)?.toInstant()
+    val rangeStart = startDate?.startOfDayIn(zone)?.toInstant()
+    val rangeEndExclusive = endDate?.plusDays(1)?.startOfDayIn(zone)?.toInstant()
     if (rangeStart != null && rangeEndExclusive != null && !rangeEndExclusive.isAfter(rangeStart)) return false
     return (rangeStart == null || interval.second.isAfter(rangeStart)) &&
         (rangeEndExclusive == null || interval.first.isBefore(rangeEndExclusive))

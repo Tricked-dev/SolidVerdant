@@ -709,6 +709,7 @@ class SyncWorker @AssistedInject constructor(
                 // every dependent outbox operation moves to the authoritative id atomically.
                 timeEntryDao.rekey(localId, server.id)
                 outboxDao.rekeyReferences(localId, server.id)
+                if (op.opType == OutboxOpType.START) database.lastStartRekey = localId to server.id
                 rekeyedTo = server.id
             }
             if (local != null && outboxDao.countOthersForEntry(server.id, op.id) > 0) {

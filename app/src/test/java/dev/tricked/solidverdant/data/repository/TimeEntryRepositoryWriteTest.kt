@@ -23,6 +23,7 @@ import dev.tricked.solidverdant.sync.CreatePayload
 import dev.tricked.solidverdant.sync.StopPayload
 import dev.tricked.solidverdant.sync.UpdatePayload
 import dev.tricked.solidverdant.util.Clock
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
@@ -477,8 +478,8 @@ class TimeEntryRepositoryWriteTest {
         db.timeEntryDao().upsert(entry.toEntity(1L, SyncState.SYNCED))
         db.timeEntryDao().replaceTagRefs(entry.id, listOf("t1"))
 
-        val emissions = mutableListOf<List<TimeEntry>>()
-        val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+        val emissions = java.util.concurrent.CopyOnWriteArrayList<List<TimeEntry>>()
+        val collector = launch(kotlinx.coroutines.Dispatchers.Default) {
             repo.observeTimeEntries("org1").collect { emissions += it }
         }
         awaitUntil { emissions.size == 1 }
@@ -490,7 +491,7 @@ class TimeEntryRepositoryWriteTest {
         db.timeEntryDao().upsert(entry.copy(description = "edited").toEntity(2L, SyncState.SYNCED))
         awaitUntil { emissions.size >= 2 }
         kotlinx.coroutines.delay(200)
-        collector.cancel()
+        collector.cancelAndJoin()
 
         assertEquals(2, emissions.size)
         assertEquals("edited", emissions.last().single().description)
@@ -1380,6 +1381,7 @@ class TimeEntryRepositoryWriteTest {
     private suspend fun simulateRekey(local: TimeEntry, serverId: String, pendingDelete: Boolean = false) {
         db.timeEntryDao().rekey(local.id, serverId)
         db.outboxDao().rekeyReferences(local.id, serverId)
+        db.lastStartRekey = local.id to serverId
         db.outboxDao().peekAll().forEach { db.outboxDao().delete(it) }
         db.timeEntryDao().upsert(
             local.copy(id = serverId).toEntity(updatedAt = 2L, syncState = SyncState.SYNCED, pendingDelete = pendingDelete),
@@ -1390,7 +1392,9 @@ class TimeEntryRepositoryWriteTest {
         val local = repo.startEntry("org1", "m", "u", null, null, "draft", emptyList())
         simulateRekey(local, "server-1")
 
-        repo.updateEntry(local.copy(description = "edited"), tagIds = listOf("t1"))
+        val adjusted = "2026-12-11T19:14:00Z"
+        repo.updateEntry(local.copy(description = "edited", start = adjusted), tagIds = listOf("t1"))
+        assertEquals(adjusted, db.timeEntryDao().getById("server-1")?.start)
 
         assertNull("no ghost row under the retired id", db.timeEntryDao().getById(local.id))
         assertEquals("edited", db.timeEntryDao().getById("server-1")?.description)
@@ -1398,6 +1402,24 @@ class TimeEntryRepositoryWriteTest {
         val op = db.outboxDao().peekAll().single()
         assertEquals(OutboxOpType.UPDATE, op.opType)
         assertEquals("server-1", op.timeEntryId)
+        assertEquals(adjusted, testJson.decodeFromString<UpdatePayload>(op.payloadJson).start)
+    }
+
+    @Test fun editing_a_rekeyed_timer_after_stop_preserves_the_end_and_rejects_a_later_start() = runTest {
+        val local = repo.startEntry("org1", "m", "u", null, null, "draft", emptyList())
+        val end = "2026-08-10T09:15:00Z"
+        simulateRekey(local.copy(start = "2026-08-10T08:00:00Z", end = end), "server-1")
+
+        val invalid = runCatching { repo.updateEntry(local.copy(start = end), emptyList()) }
+        assertTrue(invalid.exceptionOrNull() is TimeEntryRepository.TimerStartAfterEndException)
+        assertTrue(db.outboxDao().peekAll().isEmpty())
+
+        val saved = repo.updateEntry(local.copy(start = "2026-08-10T08:15:00Z", description = "edited"), emptyList())
+        assertEquals("server-1", saved.id)
+        assertEquals(end, saved.end)
+        assertEquals(3600, saved.duration)
+        assertEquals("edited", db.timeEntryDao().getById(saved.id)?.description)
+        assertEquals(end, testJson.decodeFromString<UpdatePayload>(db.outboxDao().peekAll().single().payloadJson).end)
     }
 
     @Test fun updateEntry_with_an_unresolvable_local_id_throws_and_writes_nothing() = runTest {

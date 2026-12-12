@@ -19,10 +19,13 @@ import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.service.TimeTrackingNotificationService
 import dev.tricked.solidverdant.sync.SyncTrigger
 import dev.tricked.solidverdant.util.Clock
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.spyk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -105,8 +108,9 @@ class TrackingViewModelRunningEntryTest {
     fun saving_the_running_details_after_the_timer_stopped_keeps_its_recorded_end() = runTest(dispatcher.scheduler) {
         val stoppedEnd = "2026-08-10T09:15:00Z"
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns false
-        every { repository.observeTimeEntries("org") } returns flowOf(listOf(active.copy(end = stoppedEnd, duration = 4_500)))
+        coEvery { repository.updateEntry(any(), any()) } answers {
+            firstArg<TimeEntry>().copy(end = stoppedEnd, duration = 4_500)
+        }
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
@@ -125,26 +129,24 @@ class TrackingViewModelRunningEntryTest {
 
         coVerify(exactly = 1) {
             repository.updateEntry(
-                match { it.id == "active" && it.end == stoppedEnd && it.description == "Renamed after stopping" },
+                match { it.id == "active" && it.end == null && it.description == "Renamed after stopping" },
                 emptyList(),
             )
         }
-        coVerify(exactly = 0) { repository.updateEntry(match { it.end == null }, any()) }
+        assertFalse(viewModel.uiState.value.isLoading)
         dispose(viewModel)
     }
 
     @Test
     fun a_start_after_the_recorded_end_of_a_stopped_timer_is_refused() = runTest(dispatcher.scheduler) {
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns false
-        every { repository.observeTimeEntries("org") } returns flowOf(listOf(active.copy(end = "2026-08-10T09:00:00Z")))
+        coEvery { repository.updateEntry(any(), any()) } throws TimeEntryRepository.TimerStartAfterEndException()
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
         viewModel.updatePastTimeEntry(active, "x", null, null, emptyList(), false, start = "2026-08-10T09:30:00Z", end = null)
         dispatcher.scheduler.runCurrent()
 
-        coVerify(exactly = 0) { repository.updateEntry(any(), any()) }
         assertEquals(
             context.getString(dev.tricked.solidverdant.R.string.running_entry_ended_start_after_end),
             viewModel.uiState.value.error,
@@ -156,7 +158,7 @@ class TrackingViewModelRunningEntryTest {
     @Test
     fun saving_the_running_details_while_it_runs_keeps_it_running() = runTest(dispatcher.scheduler) {
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns true
+        coEvery { repository.updateEntry(any(), any()) } answers { firstArg() }
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
@@ -170,7 +172,7 @@ class TrackingViewModelRunningEntryTest {
     @Test
     fun stop_after_saving_the_running_details_commits_the_saved_fields() = runTest(dispatcher.scheduler) {
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns true
+        coEvery { repository.updateEntry(any(), any()) } answers { firstArg() }
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
@@ -294,12 +296,17 @@ class TrackingViewModelRunningEntryTest {
         coEvery { authRepository.getActiveTimeEntry() } returns Result.success(active)
         coEvery { repository.undoDelete(any(), any()) } returns true
         cacheActiveEntry()
+        // Keep the notification preference and widget write on the test scheduler so the
+        // virtual undo window cannot expire while DataStore is still doing disk I/O.
+        settings = spyk(settings)
+        every { settings.alwaysShowNotification } returns flowOf(false)
+        coEvery { settings.setWidgetTrackingState(any(), any(), any(), any(), any()) } just Runs
         val viewModel = viewModel(repository, authRepository)
 
         viewModel.deleteTimeEntry(active.id)
         dispatcher.scheduler.runCurrent()
-        // The delete finishes after the notification and widget are updated.
-        viewModel.uiState.first { !it.isLoading }
+        assertFalse(viewModel.uiState.value.isLoading)
+        coVerify { settings.setWidgetTrackingState(false, any(), any(), any(), any()) }
 
         assertFalse(viewModel.uiState.value.isTracking)
         assertNull(viewModel.uiState.value.currentTimeEntry)

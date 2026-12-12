@@ -52,6 +52,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tricked.solidverdant.R
+import dev.tricked.solidverdant.domain.time.inZone
+import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
 import dev.tricked.solidverdant.ui.components.ConfirmDialog
 import dev.tricked.solidverdant.ui.components.EmptyState
 import dev.tricked.solidverdant.ui.components.GroupedDivider
@@ -60,9 +62,7 @@ import dev.tricked.solidverdant.ui.components.GroupedSection
 import dev.tricked.solidverdant.ui.components.LoadingState
 import dev.tricked.solidverdant.ui.localization.appLocale
 import dev.tricked.solidverdant.ui.theme.Dimens
-import java.time.Instant
 import java.time.LocalDate
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -448,8 +448,5 @@ private const val SECONDS_PER_HOUR = 3600
 private const val SECONDS_PER_MINUTE = 60
 
 /** Format an ISO instant string as a wall-clock time in [zone], or null if it cannot be parsed. */
-private fun formatClock(iso: String, zone: ZoneId, formatter: DateTimeFormatter): String? = runCatching {
-    OffsetDateTime.parse(iso).atZoneSameInstant(zone).toLocalTime().format(formatter)
-}.recoverCatching {
-    Instant.parse(iso).atZone(zone).toLocalTime().format(formatter)
-}.getOrNull()
+private fun formatClock(iso: String, zone: ZoneId, formatter: DateTimeFormatter): String? =
+    parseTimeEntryInstant(iso)?.inZone(zone)?.toLocalTime()?.format(formatter)

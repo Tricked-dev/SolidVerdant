@@ -79,6 +79,7 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
+import dev.tricked.solidverdant.domain.time.todayIn
 import dev.tricked.solidverdant.ui.components.GroupedDivider
 import dev.tricked.solidverdant.ui.components.SyncChip
 import dev.tricked.solidverdant.ui.localization.appLocale
@@ -681,7 +682,7 @@ private const val HALF_TURN_DEGREES = 180f
 
 /** The day label: the weekday plus day and month, with the year only outside the current year. */
 internal fun formatHistoryDayLabel(date: LocalDate, context: android.content.Context, zone: ZoneId, locale: Locale): String {
-    val today = LocalDate.now(zone)
+    val today = todayIn(zone)
     return when (date) {
         today -> context.getString(R.string.today)
         today.minusDays(1) -> context.getString(R.string.yesterday)

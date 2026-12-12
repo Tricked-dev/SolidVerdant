@@ -234,6 +234,9 @@ dependencies {
     // Serialization
     implementation(libs.kotlinx.serialization.json)
 
+    // Offline IANA rules for devices whose time-zone database is behind.
+    implementation(libs.threetenbp)
+
     // DataStore for preferences
     implementation(libs.androidx.dataStore.preferences)
 

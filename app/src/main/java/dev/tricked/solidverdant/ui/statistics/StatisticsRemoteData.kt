@@ -7,6 +7,7 @@
 package dev.tricked.solidverdant.ui.statistics
 
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
@@ -39,8 +40,8 @@ internal fun statisticsFetchWindow(current: ClosedRange<LocalDate>, previous: Cl
     val earliest = minOf(current.start, previous.start)
     val latest = maxOf(current.endInclusive, previous.endInclusive)
     return StatisticsFetchWindow(
-        start = earliest.minusDays(STATISTICS_CARRY_IN_DAYS).atStartOfDay(zone).toInstant().toString(),
-        end = latest.plusDays(1).atStartOfDay(zone).toInstant().toString(),
+        start = earliest.minusDays(STATISTICS_CARRY_IN_DAYS).startOfDayIn(zone).toInstant().toString(),
+        end = latest.plusDays(1).startOfDayIn(zone).toInstant().toString(),
     )
 }
 

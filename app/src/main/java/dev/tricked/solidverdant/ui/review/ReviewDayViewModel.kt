@@ -16,9 +16,11 @@ import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.domain.time.clipTimeEntryToLocalDay
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.isWorkTimeEntry
+import dev.tricked.solidverdant.domain.time.todayIn
 import dev.tricked.solidverdant.reminder.currentOrganizationIdOrNull
 import dev.tricked.solidverdant.sync.SyncScheduler
 import dev.tricked.solidverdant.util.Clock
@@ -97,7 +99,7 @@ class ReviewDayViewModel @Inject constructor(
                     ReviewDayUiState(
                         loading = false,
                         hasOrganization = false,
-                        dateEpochDay = LocalDate.now(zone).toEpochDay(),
+                        dateEpochDay = todayIn(zone).toEpochDay(),
                         zone = zone,
                     ),
                 )
@@ -121,7 +123,7 @@ class ReviewDayViewModel @Inject constructor(
         handled: Set<String>,
     ): ReviewDayUiState {
         val nowInstant = Instant.ofEpochMilli(clock.nowMs())
-        val today = nowInstant.atZone(zone).toLocalDate()
+        val today = nowInstant.inZone(zone).toLocalDate()
         val dayFacts = buildDayFacts(entries, today, zone, nowInstant)
 
         val entriesById = entries.associateBy { it.id }
@@ -213,7 +215,7 @@ class ReviewDayViewModel @Inject constructor(
     }
 
     /** The end time the "adjust end" picker opens at: now on the account's clock, not the device's. */
-    fun suggestedEndTime(): LocalTime = Instant.ofEpochMilli(clock.nowMs()).atZone(zone).toLocalTime()
+    fun suggestedEndTime(): LocalTime = Instant.ofEpochMilli(clock.nowMs()).inZone(zone).toLocalTime()
 
     /**
      * End the running entry at [hour]:[minute] in the account zone, on the first such time after its
@@ -357,9 +359,9 @@ class ReviewDayViewModel @Inject constructor(
          * the future. DST gaps resolve forward, as [java.time.ZonedDateTime] does.
          */
         internal fun resolveEndAfterStart(start: Instant, time: LocalTime, zone: ZoneId, now: Instant): Instant? {
-            val startDate = start.atZone(zone).toLocalDate()
-            val sameDay = startDate.atTime(time).atZone(zone).toInstant()
-            val end = if (sameDay.isAfter(start)) sameDay else startDate.plusDays(1).atTime(time).atZone(zone).toInstant()
+            val startDate = start.inZone(zone).toLocalDate()
+            val sameDay = startDate.atTime(time).inZone(zone).toInstant()
+            val end = if (sameDay.isAfter(start)) sameDay else startDate.plusDays(1).atTime(time).inZone(zone).toInstant()
             return end.takeUnless { it.isAfter(now) }
         }
 

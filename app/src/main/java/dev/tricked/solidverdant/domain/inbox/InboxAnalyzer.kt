@@ -7,8 +7,10 @@
 package dev.tricked.solidverdant.domain.inbox
 
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.resolveTimeEntryInterval
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -38,7 +40,7 @@ private const val HORIZON_LOOKBACK_DAYS = 370L
  */
 fun resolveHorizonStartMs(horizonChosen: Boolean, horizonStartMs: Long?, nowMs: Long, zone: ZoneId): Long = when {
     !horizonChosen ->
-        Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+        Instant.ofEpochMilli(nowMs).inZone(zone).toLocalDate().startOfDayIn(zone).toInstant().toEpochMilli()
     horizonStartMs == null -> nowMs - java.time.Duration.ofDays(HORIZON_LOOKBACK_DAYS).toMillis()
     else -> horizonStartMs
 }
@@ -211,16 +213,16 @@ object InboxAnalyzer {
         if (config.workEndMinute <= config.workStartMinute) return emptyList()
         if (config.minGapMinutes <= 0) return emptyList()
 
-        val today = now.atZone(zone).toLocalDate()
+        val today = now.inZone(zone).toLocalDate()
         // The horizon may narrow gap lookback but never widen it past the 370-day cap.
-        val horizonDate = Instant.ofEpochMilli(horizonStartMs).atZone(zone).toLocalDate()
+        val horizonDate = Instant.ofEpochMilli(horizonStartMs).inZone(zone).toLocalDate()
         val earliestAllowed = maxOf(today.minusDays(MAX_GAP_LOOKBACK_DAYS), horizonDate)
 
         // Days the user actually tracked something (so fully-empty days are not flagged).
         val candidateDates = sortedSetOf<LocalDate>()
         intervals.forEach { interval ->
-            var day = maxOf(interval.start.atZone(zone).toLocalDate(), earliestAllowed)
-            val lastDay = interval.end.atZone(zone).toLocalDate()
+            var day = maxOf(interval.start.inZone(zone).toLocalDate(), earliestAllowed)
+            val lastDay = interval.end.inZone(zone).toLocalDate()
             while (!day.isAfter(lastDay) && !day.isAfter(today)) {
                 candidateDates += day
                 day = day.plusDays(1)
@@ -231,7 +233,7 @@ object InboxAnalyzer {
         val issues = mutableListOf<InboxIssue>()
         candidateDates.forEach { date ->
             if (date.dayOfWeek !in config.workDays) return@forEach
-            val dayStart = date.atStartOfDay(zone)
+            val dayStart = date.startOfDayIn(zone)
             val windowStart = dayStart.plusMinutes(config.workStartMinute.toLong()).toInstant()
             var windowEnd = dayStart.plusMinutes(config.workEndMinute.toLong()).toInstant()
             if (date == today && windowEnd.isAfter(now)) windowEnd = now

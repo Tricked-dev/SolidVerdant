@@ -6,6 +6,7 @@
 
 package dev.tricked.solidverdant.reminder
 
+import dev.tricked.solidverdant.domain.time.inZone
 import java.time.Instant
 import java.time.ZoneId
 
@@ -39,12 +40,12 @@ object ReminderSchedule {
      */
     fun nextTriggerMillis(nowMillis: Long, zone: ZoneId, minuteOfDay: Int): Long {
         val now = Instant.ofEpochMilli(nowMillis)
-        val nowLocal = now.atZone(zone)
+        val nowLocal = now.inZone(zone)
         val hour = hourOf(minuteOfDay)
         val minute = minuteOf(minuteOfDay)
-        var candidate = nowLocal.toLocalDate().atTime(hour, minute).atZone(zone)
+        var candidate = nowLocal.toLocalDate().atTime(hour, minute).inZone(zone)
         if (!candidate.toInstant().isAfter(now)) {
-            candidate = nowLocal.toLocalDate().plusDays(1).atTime(hour, minute).atZone(zone)
+            candidate = nowLocal.toLocalDate().plusDays(1).atTime(hour, minute).inZone(zone)
         }
         return candidate.toInstant().toEpochMilli()
     }

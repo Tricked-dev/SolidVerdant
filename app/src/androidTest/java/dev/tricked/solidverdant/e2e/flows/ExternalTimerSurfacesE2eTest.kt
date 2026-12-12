@@ -13,6 +13,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -40,6 +41,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 @HiltAndroidTest
@@ -251,6 +253,29 @@ class ExternalTimerSurfacesE2eTest {
         robot.assertRunningEditSettingsVisible().tapSheetCancel()
 
         assertEquals(originalHandle.serverId, e2e.serverSnapshot().activeEntry?.id)
+    }
+
+    @Test
+    fun edmonton_running_start_round_trips_through_sync_after_the_cancelled_rollback() {
+        val original = e2e.completedFixtureEntry(
+            logicalId = "alberta-running",
+            start = Instant.parse("2026-12-11T19:14:00Z"),
+        ).copy(end = null, duration = null)
+        val handle = e2e.prepare(E2eFixture.Active(original))
+        val server = e2e.requireMockBackend()
+        server.user = server.user.copy(timezone = "America/Edmonton")
+        e2e.launchApp()
+        val robot = TrackRobot(e2e.composeRule).waitForHistory().assertStopButtonVisible()
+        e2e.composeRule.onNodeWithTag(TestTags.TRACK_EDIT_ACTIVE_ENTRY, useUnmergedTree = true).performClick()
+        robot.assertRunningEditSettingsVisible()
+        e2e.composeRule.onNodeWithTag(TestTags.TRACK_SHEET_START_TIME).assertTextContains("13:14")
+        robot.changeSheetStartDate(LocalDate.of(2026, 12, 10)).saveSheet()
+
+        e2e.awaitServer(TEST_TIMEOUT_MS, driveSync = true) { snapshot ->
+            val active = snapshot.activeEntry
+            active != null && active.id == handle.serverId && active.end == null && active.start == "2026-12-10T19:14:00Z"
+        }
+        robot.assertStopButtonVisible()
     }
 
     @BackendPortable

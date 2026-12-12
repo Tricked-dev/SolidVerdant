@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.tricked.solidverdant.R
 import dev.tricked.solidverdant.domain.inbox.InboxSettingsDataStore.InboxCheck
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.ui.components.AppSheet
 import dev.tricked.solidverdant.ui.components.AppTimePickerDialog
 import dev.tricked.solidverdant.ui.components.GroupedDivider
@@ -234,7 +235,7 @@ private fun horizonShortLabel(option: HorizonOption): String = stringResource(
 private fun horizonFooter(horizonStartMs: Long?, zone: java.time.ZoneId, locale: java.util.Locale): String? {
     if (horizonStartMs == null) return null
     val date = remember(horizonStartMs, zone, locale) {
-        Instant.ofEpochMilli(horizonStartMs).atZone(zone)
+        Instant.ofEpochMilli(horizonStartMs).inZone(zone)
             .format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM).withLocale(locale))
     }
     return stringResource(R.string.inbox_horizon_chip_since, date)

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.domain.time.formatTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
 import dev.tricked.solidverdant.ui.tracking.EntryTrustRules
 import kotlinx.coroutines.delay
@@ -126,7 +127,7 @@ internal fun calendarEntryDragModifier(
                     zone = zone,
                     settings = settings,
                 )
-                val range = calendarEntryRangeAt(currentEntry, targetStart) ?: return null
+                val range = calendarEntryRangeAt(currentEntry, targetStart, zone) ?: return null
                 val grid = calendarGridBounds(day.plusDays(dayShift.toLong()), zone, settings)
                 // The block is drawn clipped to the grid, so it settles on the clipped top too.
                 val targetTopPx = (
@@ -199,7 +200,7 @@ private fun dispatchMove(entry: TimeEntry, range: CalendarEntryRange, callback: 
     callback(entry, formatTimeEntryInstant(range.start), formatTimeEntryInstant(range.end))
 }
 
-private fun entryStartDate(entry: TimeEntry, zone: ZoneId): LocalDate? = parseTimeEntryInstant(entry.start)?.atZone(zone)?.toLocalDate()
+private fun entryStartDate(entry: TimeEntry, zone: ZoneId): LocalDate? = parseTimeEntryInstant(entry.start)?.inZone(zone)?.toLocalDate()
 
 private const val DRAGGED_ENTRY_ALPHA = 0.72f
 private const val DRAGGED_ENTRY_Z_INDEX = 2f

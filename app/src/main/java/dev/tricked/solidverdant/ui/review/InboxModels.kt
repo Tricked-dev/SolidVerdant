@@ -11,6 +11,8 @@ import dev.tricked.solidverdant.data.model.Tag
 import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.domain.inbox.InboxCheckConfig
 import dev.tricked.solidverdant.domain.inbox.InboxIssue
+import dev.tricked.solidverdant.domain.time.inZone
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -71,7 +73,7 @@ data class InboxUiState(
  * start of this week (from [firstDayOfWeek]), 30 days ago, or null for [HorizonOption.EVERYTHING].
  */
 internal fun horizonStartFor(option: HorizonOption, nowMs: Long, zone: ZoneId, firstDayOfWeek: DayOfWeek): Long? {
-    val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochMilli(nowMs).inZone(zone).toLocalDate()
     return when (option) {
         HorizonOption.TODAY -> today.startMs(zone)
         HorizonOption.THIS_WEEK -> {
@@ -94,14 +96,14 @@ internal fun matchHorizonOption(chosen: Boolean, startMs: Long?, nowMs: Long, zo
         val bound = horizonStartFor(option, nowMs, zone, firstDayOfWeek) ?: return@firstOrNull false
         if (option == HorizonOption.LAST_30_DAYS) {
             // "30 days ago" moves with the clock; it still reads as chosen on the day it was picked.
-            Instant.ofEpochMilli(bound).atZone(zone).toLocalDate() == Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate()
+            Instant.ofEpochMilli(bound).inZone(zone).toLocalDate() == Instant.ofEpochMilli(startMs).inZone(zone).toLocalDate()
         } else {
             bound == startMs
         }
     }
 }
 
-private fun LocalDate.startMs(zone: ZoneId): Long = atStartOfDay(zone).toInstant().toEpochMilli()
+private fun LocalDate.startMs(zone: ZoneId): Long = startOfDayIn(zone).toInstant().toEpochMilli()
 
 private const val DAYS_PER_WEEK = 7
 private const val LAST_N_DAYS = 30L

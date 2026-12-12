@@ -79,6 +79,8 @@ import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.domain.inbox.InboxIssue
 import dev.tricked.solidverdant.domain.inbox.InboxIssueType
 import dev.tricked.solidverdant.domain.inbox.MissingField
+import dev.tricked.solidverdant.domain.time.inZone
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.ui.components.EditTimeEntryDialog
 import dev.tricked.solidverdant.ui.components.EmptyState
 import dev.tricked.solidverdant.ui.components.GroupedDivider
@@ -271,7 +273,7 @@ private fun InboxIssueList(
     val dayGroups = remember(state.issues, zone) {
         state.issues
             .filterNot { it.type == InboxIssueType.CONFLICT }
-            .groupBy { Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate() }
+            .groupBy { Instant.ofEpochMilli(it.startMs).inZone(zone).toLocalDate() }
             .toSortedMap(compareByDescending { it }) // newest day first
     }
 
@@ -289,7 +291,7 @@ private fun InboxIssueList(
                     date = date,
                     onDismissAll = { viewModel.dismissDay(issues) },
                     onDismissBefore = {
-                        viewModel.dismissBefore(date.atStartOfDay(zone).toInstant().toEpochMilli())
+                        viewModel.dismissBefore(date.startOfDayIn(zone).toInstant().toEpochMilli())
                     },
                 )
             }
