@@ -23,6 +23,7 @@ import dev.tricked.solidverdant.MainActivity
 import dev.tricked.solidverdant.R
 import dev.tricked.solidverdant.data.local.SettingsDataStore
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.ui.navigation.ReviewRoutes
 import dev.tricked.solidverdant.util.Clock
 import dev.tricked.solidverdant.util.NotificationPermissionHelper
@@ -73,7 +74,7 @@ class ReminderWorker @AssistedInject constructor(
             .onFailure { Timber.w(it, "Failed to re-anchor reminder schedule") }
 
         // One nudge per local day. WorkManager may re-run a periodic request soon after reboot.
-        val today = Instant.ofEpochMilli(clock.nowMs()).atZone(ZoneId.systemDefault())
+        val today = Instant.ofEpochMilli(clock.nowMs()).inZone(ZoneId.systemDefault())
             .toLocalDate().toEpochDay()
         val statePrefs = appContext.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
         if (statePrefs.getLong(KEY_LAST_DELIVERED_DAY, Long.MIN_VALUE) == today) {

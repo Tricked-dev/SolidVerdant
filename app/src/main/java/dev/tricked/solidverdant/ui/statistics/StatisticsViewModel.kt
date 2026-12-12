@@ -22,6 +22,7 @@ import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
 import dev.tricked.solidverdant.domain.time.isWorkTimeEntry
+import dev.tricked.solidverdant.domain.time.todayIn
 import dev.tricked.solidverdant.util.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -332,7 +333,7 @@ class StatisticsViewModel @Inject constructor(
                 }
                     .flatMapLatest { (range, policy) ->
                         val zone = policy.zone
-                        val resolved = range.resolve(LocalDate.now(zone), policy.firstDayOfWeek)
+                        val resolved = range.resolve(todayIn(zone), policy.firstDayOfWeek)
                         val previous = previousPeriod(resolved)
                         val key = StatisticsCacheKey(orgId, memberId, statisticsFetchWindow(resolved, previous, zone))
                         val knownLocalIds = remoteCache.locallyKnownIds(orgId)

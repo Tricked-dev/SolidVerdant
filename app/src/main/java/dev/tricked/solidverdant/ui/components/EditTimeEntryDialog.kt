@@ -58,9 +58,13 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.domain.time.formatTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isBreakTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
+import dev.tricked.solidverdant.domain.time.withDateIn
+import dev.tricked.solidverdant.domain.time.withTimeIn
 import dev.tricked.solidverdant.ui.theme.Dimens
 import dev.tricked.solidverdant.ui.tracking.EntryTimeValidator
 import dev.tricked.solidverdant.ui.tracking.EntryTrustRules
@@ -107,17 +111,17 @@ fun EditTimeEntryDialog(
     }
     val isBreakEntry = isBreak || entry?.type == TimeEntryType.BREAK
     val originalStart = remember(entry?.id, suggestedStart, zone) {
-        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone) }
-            ?: (suggestedStart ?: ZonedDateTime.now(zone).minusHours(1))
+        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).inZone(zone) }
+            ?: (suggestedStart ?: ZonedDateTime.now(zone).minusHours(1)).inZone(zone)
                 .withSecond(0).withNano(0)
     }
     val originalEnd = remember(entry?.id, suggestedEnd, suggestedStart, zone) {
         when {
-            suggestedEnd != null -> suggestedEnd.withZoneSameInstant(zone)
-            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone)
-            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong())
-            else -> ZonedDateTime.now(originalStart.zone).withSecond(0).withNano(0)
-                .let { if (it.isAfter(originalStart)) it else originalStart.plusMinutes(1) }
+            suggestedEnd != null -> suggestedEnd.inZone(zone)
+            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).inZone(zone)
+            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong()).inZone(zone)
+            else -> Instant.now().inZone(zone).withSecond(0).withNano(0)
+                .let { if (it.isAfter(originalStart)) it else originalStart.plusMinutes(1).inZone(zone) }
         }
     }
     var startTime by remember(entry?.id, suggestedStart, zone) { mutableStateOf(originalStart) }
@@ -144,8 +148,8 @@ fun EditTimeEntryDialog(
     val nearbyIntervals = remember(overlapIntervals, startTime.toLocalDate(), endTime.toLocalDate(), zone) {
         overlapIntervalsNear(
             intervals = overlapIntervals,
-            from = startTime.toLocalDate().atStartOfDay(zone).toInstant(),
-            until = endTime.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant(),
+            from = startTime.toLocalDate().startOfDayIn(zone).toInstant(),
+            until = endTime.toLocalDate().plusDays(1).startOfDayIn(zone).toInstant(),
             now = Instant.now(),
         )
     }
@@ -173,7 +177,7 @@ fun EditTimeEntryDialog(
     fun setDuration(minutes: Long) {
         val safeMinutes = minutes.coerceAtLeast(1)
         durationMinutes = safeMinutes.toString()
-        endTime = startTime.plusMinutes(safeMinutes)
+        endTime = startTime.plusMinutes(safeMinutes).inZone(zone)
     }
 
     fun beginCatalogCreation(
@@ -315,7 +319,7 @@ fun EditTimeEntryDialog(
                             durationMinutes = value
                             value.toLongOrNull()
                                 ?.takeIf { it >= MINIMUM_DURATION_MINUTES }
-                                ?.let { endTime = startTime.plusMinutes(it) }
+                                ?.let { endTime = startTime.plusMinutes(it).inZone(zone) }
                         },
                         onDecrease = {
                             setDuration((durationMinutes.toLongOrNull() ?: MINIMUM_DURATION_MINUTES) - DURATION_STEP_MINUTES)
@@ -379,18 +383,18 @@ fun EditTimeEntryDialog(
                 if (field == TimeField.Start) {
                     // Editing the start time corrects when work began; the end stays put and the
                     // duration follows, so a clock-in fix does not shift the clock-out.
-                    startTime = startTime.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+                    startTime = startTime.withTimeIn(hour, minute, zone)
                     if (!isRunningEntry) {
                         val minutes = java.time.Duration.between(startTime, endTime).toMinutes()
                         // A positive sub-minute span stays saveable, matching how the sheet opens.
                         durationMinutes = (if (endTime.isAfter(startTime)) minutes.coerceAtLeast(1) else minutes).toString()
                     }
                 } else {
-                    val sameDayEnd = endTime.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+                    val sameDayEnd = endTime.withTimeIn(hour, minute, zone)
                     // Do not silently roll an earlier clock-time into a ~24h entry: only a plausible
                     // overnight span becomes cross-midnight, otherwise keep it same-day so the
                     // validation banner surfaces the end-before-start error for the user to fix.
-                    endTime = EntryTimeValidator.resolveEnd(startTime, sameDayEnd) ?: sameDayEnd
+                    endTime = EntryTimeValidator.resolveEnd(startTime, sameDayEnd, zone) ?: sameDayEnd
                     durationMinutes = java.time.Duration.between(startTime, endTime).toMinutes().toString()
                 }
                 editingTime = null
@@ -405,11 +409,11 @@ fun EditTimeEntryDialog(
             onDismiss = { editingDate = null },
             onConfirm = { date ->
                 if (field == TimeField.Start) {
-                    val newStart = startTime.with(date)
-                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime)
+                    val newStart = startTime.withDateIn(date, zone)
+                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime).inZone(zone)
                     startTime = newStart
                 } else {
-                    endTime = endTime.with(date)
+                    endTime = endTime.withDateIn(date, zone)
                     durationMinutes = java.time.Duration.between(startTime, endTime).toMinutes().toString()
                 }
                 editingDate = null

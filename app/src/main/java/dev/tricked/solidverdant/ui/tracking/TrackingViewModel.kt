@@ -30,9 +30,11 @@ import dev.tricked.solidverdant.data.repository.AuthRepository
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.TemporalPolicy
 import dev.tricked.solidverdant.domain.time.TemporalPolicyProvider
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
 import dev.tricked.solidverdant.domain.time.timeEntryOverlapsLocalDateRange
 import dev.tricked.solidverdant.service.TimeTrackingNotificationService
@@ -1138,7 +1140,12 @@ class TrackingViewModel @Inject constructor(
      * Load the active time entry for the current user
      */
     private suspend fun loadActiveTimeEntry(organizationId: String, onlyIfChanged: Boolean = false) {
+        // Don't pin the pre-edit server start over Room. Check before the request, since sync
+        // can finish while the response is in flight and the UI's outbox flow may lag Room.
+        if (_uiState.value.isLoading) return
         val requestGeneration = ++activeEntryRequestGeneration
+        if (collectingOrganizationId == organizationId && timeEntryRepository.hasPendingActiveWrite(organizationId)) return
+        if (requestGeneration != activeEntryRequestGeneration) return
         authRepository.getActiveTimeEntry()
             .onSuccess { timeEntry ->
                 if (requestGeneration != activeEntryRequestGeneration) return@onSuccess
@@ -1169,7 +1176,8 @@ class TrackingViewModel @Inject constructor(
                 val currentTimeEntry = selectVisibleActiveEntry(local, polledTimeEntry)
                 setActivePollOverride(organizationId, currentTimeEntry)
                 if (onlyIfChanged &&
-                    currentTimeEntry?.id == _uiState.value.currentTimeEntry?.id
+                    currentTimeEntry?.id == local?.id &&
+                    currentTimeEntry?.start == local?.start
                 ) {
                     // Nothing changed hands: re-post the notification only if what it shows changed,
                     // instead of restarting the foreground service every poll.
@@ -1546,7 +1554,7 @@ class TrackingViewModel @Inject constructor(
     private suspend fun loadEntriesOverlappingDate(organizationId: String, memberId: String, date: LocalDate): Result<List<TimeEntry>> =
         try {
             val zone = _uiState.value.zone
-            val queryEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toString()
+            val queryEnd = date.plusDays(1).startOfDayIn(zone).toInstant().toString()
             val now = Instant.ofEpochMilli(clock.nowMs())
             val matches = mutableListOf<TimeEntry>()
             val seenIds = mutableSetOf<String>()
@@ -2096,39 +2104,25 @@ class TrackingViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             try {
-                val endedCopy = if (savesRunningEntry) endedCopyOf(timeEntry) else null
-                val keepRunning = savesRunningEntry && endedCopy == null
-                val endedAt = endedCopy?.end
-                if (endedAt != null && !startsBefore(start, endedAt)) {
-                    _uiState.value = _uiState.value.copy(
-                        isLoading = false,
-                        error = context.getString(R.string.running_entry_ended_start_after_end),
-                    )
-                    return@launch
-                }
-                val updatedEntry = (endedCopy ?: timeEntry).copy(
+                val edits = timeEntry.copy(
                     description = description,
                     projectId = projectId,
                     taskId = taskId,
                     billable = billable,
                     start = start,
-                    end = when {
-                        keepRunning -> null
-                        endedAt != null -> endedAt
-                        else -> requireNotNull(end) { "A completed time entry must have an end time" }
-                    },
+                    end = if (savesRunningEntry) null else requireNotNull(end) { "A completed time entry must have an end time" },
                     tags = tags.map { Tag(it) },
                 )
 
                 // Optimistic local update + outbox enqueue; the collector refreshes the list.
-                timeEntryRepository.updateEntry(updatedEntry, tags)
+                val updatedEntry = timeEntryRepository.updateEntry(edits, tags)
                 syncTrigger.requestSync()
                 _uiState.value = _uiState.value.copy(isLoading = false)
 
-                if (keepRunning) {
+                if (savesRunningEntry && isRunningTimeEntry(updatedEntry)) {
                     // The docked timer shows, and Stop commits, the editing fields: keep them in
                     // step with what was just saved, or Stop would write the old values back.
-                    if (_uiState.value.currentTimeEntry?.let { isSameRunningEntry(it, timeEntry) } == true) {
+                    if (_uiState.value.currentTimeEntry?.let { it.id == updatedEntry.id || it.id == timeEntry.id } == true) {
                         _uiState.value = _uiState.value.copy(
                             editingDescription = description.orEmpty(),
                             editingProjectId = projectId,
@@ -2141,35 +2135,15 @@ class TrackingViewModel @Inject constructor(
                 }
 
                 Timber.d("Time entry updated successfully (optimistic)")
+            } catch (_: TimeEntryRepository.TimerStartAfterEndException) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    error = context.getString(R.string.running_entry_ended_start_after_end),
+                )
             } catch (e: Exception) {
                 handleMutationFailure(e, R.string.error_update_entry)
             }
         }
-    }
-
-    /**
-     * Room's ended copy of [entry] when an editor still holds it as running, or null while it runs.
-     * A `local-` id retired by START reconciliation is matched by identity, like the repository does.
-     */
-    private suspend fun endedCopyOf(entry: TimeEntry): TimeEntry? {
-        if (timeEntryRepository.isEntryRunning(entry.id)) return null
-        fun List<TimeEntry>.copyOf(): TimeEntry? = firstOrNull { it.id == entry.id }
-            ?: firstOrNull { isLocalTimeEntryId(entry.id) && isSameRunningEntry(it, entry) }
-        val stored = try {
-            timeEntryRepository.observeTimeEntries(entry.organizationId).first().copyOf()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Could not read the entry before saving it")
-            null
-        } ?: _uiState.value.timeEntries.copyOf()
-        return stored?.takeIf(::isCompletedTimeEntry)
-    }
-
-    private fun startsBefore(start: String, end: String): Boolean {
-        val startInstant = parseTimeEntryInstant(start) ?: return false
-        val endInstant = parseTimeEntryInstant(end) ?: return false
-        return startInstant < endInstant
     }
 
     /**
@@ -2512,7 +2486,7 @@ class TrackingViewModel @Inject constructor(
 }
 
 internal fun historyEntryStartDate(entry: TimeEntry, zone: ZoneId): LocalDate? =
-    parseTimeEntryInstant(entry.start)?.atZone(zone)?.toLocalDate()
+    parseTimeEntryInstant(entry.start)?.inZone(zone)?.toLocalDate()
 
 /**
  * The first-frame cache: the running timer, the newest [FIRST_FRAME_CACHE_ENTRY_LIMIT] entries, and

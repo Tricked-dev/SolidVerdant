@@ -30,7 +30,9 @@ import dev.tricked.solidverdant.data.model.isLocalTimeEntryId
 import dev.tricked.solidverdant.data.remote.RemoteDataSource
 import dev.tricked.solidverdant.data.remote.TimeEntriesQuery
 import dev.tricked.solidverdant.domain.time.formatTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.sync.ConflictSnapshot
 import dev.tricked.solidverdant.sync.CreatePayload
 import dev.tricked.solidverdant.sync.StartPayload
@@ -225,8 +227,8 @@ class TimeEntryRepository @Inject constructor(
         val pullStartedAtMs = clock.nowMs()
         val pageSize = MONTH_PAGE_SIZE
         var offset = 0
-        val queryStart = month.atDay(1).minusDays(MONTH_CARRY_IN_DAYS).atStartOfDay(zone).toInstant().toString()
-        val queryEnd = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toString()
+        val queryStart = month.atDay(1).minusDays(MONTH_CARRY_IN_DAYS).startOfDayIn(zone).toInstant().toString()
+        val queryEnd = month.plusMonths(1).atDay(1).startOfDayIn(zone).toInstant().toString()
         earliestLoadedStart.accumulateAndGet(canonicalTimestamp(queryStart)) { current, loaded ->
             if (current == null || (loaded != null && loaded < current)) loaded else current
         }
@@ -300,6 +302,8 @@ class TimeEntryRepository @Inject constructor(
         return request()
     }
 
+    suspend fun hasPendingActiveWrite(orgId: String): Boolean = timeEntryDao.hasPendingActiveWrite(orgId)
+
     fun observeActiveEntry(orgId: String): Flow<TimeEntry?> = timeEntryDao.observeActive(orgId).map { entity ->
         entity?.toModel(timeEntryDao.tagIdsFor(entity.id).map { Tag(it) })
     }
@@ -334,10 +338,6 @@ class TimeEntryRepository @Inject constructor(
         )
         return timeEntryDao.getById(entry.id)?.let { it.toModel(timeEntryDao.tagIdsFor(it.id).map(::Tag)) }
     }
-
-    /** Room's view of whether [entryId] is still running: false when it was stopped, deleted, or never cached. */
-    suspend fun isEntryRunning(entryId: String): Boolean =
-        timeEntryDao.getById(entryId)?.let { it.end == null && (it.duration ?: 0) <= 0 && !it.pendingDelete } ?: false
 
     fun observeOutboxCount(): Flow<Int> = outboxDao.observeCount()
 
@@ -722,16 +722,39 @@ class TimeEntryRepository @Inject constructor(
             ?: entry.start.takeIf { it != canonical }?.let { timeEntryDao.findByIdentity(entry.organizationId, entry.userId, it) }
     }
 
-    suspend fun updateEntry(entry: TimeEntry, tagIds: List<String>) {
+    class TimerStartAfterEndException : IllegalArgumentException()
+
+    // A running editor can outlive both START reconciliation and a stop from another surface.
+    // Follow the exact id change and preserve the recorded end in the same transaction as UPDATE.
+    private suspend fun resolveTimerEdit(entry: TimeEntry): TimeEntry {
+        val row = timeEntryDao.getById(entry.id) ?: database.lastStartRekey
+            ?.takeIf { it.first == entry.id }?.let { timeEntryDao.getById(it.second) }
+        check(row != null && !row.pendingDelete && row.organizationId == entry.organizationId && row.userId == entry.userId)
+        val end = completedEndIso(row)
+        if (end != null) {
+            val startInstant = parseTimeEntryInstant(entry.start)
+            val endInstant = parseTimeEntryInstant(end)
+            if (startInstant == null || endInstant == null || startInstant >= endInstant) throw TimerStartAfterEndException()
+        }
+        return entry.copy(id = row.id, end = end)
+    }
+
+    suspend fun updateEntry(entry: TimeEntry, tagIds: List<String>): TimeEntry {
         val now = clock.nowMs()
-        database.withTransaction {
-            val targetId = checkNotNull(resolveCurrentId(entry)) {
-                "This entry no longer exists locally; refresh before editing it"
+        return database.withTransaction {
+            val resolved = if (isRunningTimeEntry(entry)) {
+                resolveTimerEdit(entry)
+            } else {
+                entry.copy(
+                    id = checkNotNull(resolveCurrentId(entry)) {
+                        "This entry no longer exists locally; refresh before editing it"
+                    },
+                )
             }
-            val normalizedEntry = entry.copy(
-                id = targetId,
-                start = canonicalTimestamp(entry.start),
-                end = entry.end?.let(::canonicalTimestamp),
+            val targetId = resolved.id
+            val normalizedEntry = resolved.copy(
+                start = canonicalTimestamp(resolved.start),
+                end = resolved.end?.let(::canonicalTimestamp),
             ).withDerivedCompletedDuration()
             check(timeEntryDao.getById(targetId)?.syncState != SyncState.CONFLICT) {
                 "Resolve the sync conflict in Review before editing this entry"
@@ -762,6 +785,7 @@ class TimeEntryRepository @Inject constructor(
                     baseSnapshotJson = base,
                 ),
             )
+            normalizedEntry
         }
     }
 

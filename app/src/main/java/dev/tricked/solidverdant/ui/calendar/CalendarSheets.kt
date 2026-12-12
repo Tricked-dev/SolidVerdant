@@ -62,6 +62,7 @@ import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
@@ -334,15 +335,15 @@ internal fun CalendarSplitDialog(entry: TimeEntry, zone: ZoneId, onDismiss: () -
     val locale = appLocale()
     val context = LocalContext.current
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
-    val originalStart = remember(entry.id, entry.start, zone) { parseTimeEntryInstant(entry.start)?.atZone(zone) }
-    val originalEnd = remember(entry.id, entry.end, zone) { entry.end?.let(::parseTimeEntryInstant)?.atZone(zone) }
+    val originalStart = remember(entry.id, entry.start, zone) { parseTimeEntryInstant(entry.start)?.inZone(zone) }
+    val originalEnd = remember(entry.id, entry.end, zone) { entry.end?.let(::parseTimeEntryInstant)?.inZone(zone) }
     if (originalStart == null || originalEnd == null || !originalEnd.isAfter(originalStart)) {
         LaunchedEffect(entry.id) { onDismiss() }
         return
     }
 
     val midpoint = remember(originalStart, originalEnd) {
-        originalStart.plusSeconds(Duration.between(originalStart, originalEnd).seconds / 2)
+        originalStart.plusSeconds(Duration.between(originalStart, originalEnd).seconds / 2).inZone(zone)
     }
     var selectedDate by remember(entry.id, zone) { mutableStateOf(midpoint.toLocalDate()) }
     val timeState = rememberTimePickerState(initialHour = midpoint.hour, initialMinute = midpoint.minute, is24Hour = is24Hour)

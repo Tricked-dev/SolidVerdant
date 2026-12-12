@@ -9,7 +9,9 @@ package dev.tricked.solidverdant.ui.calendar
 import androidx.compose.ui.unit.dp
 import dev.tricked.solidverdant.data.calendar.DeviceCalendarEvent
 import dev.tricked.solidverdant.data.model.TimeEntry
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.resolveTimeEntryInterval
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.ui.theme.Dimens
 import java.time.DayOfWeek
 import java.time.Instant
@@ -55,11 +57,11 @@ data class CalendarGridBounds(val start: Instant, val end: Instant) {
 
 fun calendarGridBounds(day: LocalDate, zone: ZoneId, settings: CalendarGridSettings = CalendarGridSettings()): CalendarGridBounds {
     val normalized = settings.normalized()
-    val start = day.atTime(normalized.startHour, 0).atZone(zone).toInstant()
+    val start = day.atTime(normalized.startHour, 0).inZone(zone).toInstant()
     val end = if (normalized.endHour == HOURS_PER_DAY) {
-        day.plusDays(1).atStartOfDay(zone).toInstant()
+        day.plusDays(1).startOfDayIn(zone).toInstant()
     } else {
-        day.atTime(normalized.endHour, 0).atZone(zone).toInstant()
+        day.atTime(normalized.endHour, 0).inZone(zone).toInstant()
     }
     return CalendarGridBounds(start, end)
 }
@@ -93,7 +95,7 @@ fun timelineOffsets(
     zone: ZoneId,
     settings: CalendarGridSettings = CalendarGridSettings(),
 ): Pair<Float, Float> {
-    val dayStart = day.atStartOfDay(zone).toInstant()
+    val dayStart = day.startOfDayIn(zone).toInstant()
     val grid = calendarGridBounds(day, zone, settings)
     val secondsInGrid = grid.seconds.toFloat()
     val (start, end) = resolveTimeEntryInterval(entry, now) ?: (dayStart to now)
@@ -170,8 +172,8 @@ fun pageAnchor(anchor: LocalDate, weekStart: DayOfWeek, dayCount: Int, direction
  * intersect the day. A DST transition day can contain 23 or 25 elapsed hours.
  */
 fun clampToDaySeconds(startMs: Long, endMs: Long, day: LocalDate, zone: ZoneId): Pair<Long, Long>? {
-    val dayStartMs = day.atStartOfDay(zone).toInstant().toEpochMilli()
-    val dayEndMs = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val dayStartMs = day.startOfDayIn(zone).toInstant().toEpochMilli()
+    val dayEndMs = day.plusDays(1).startOfDayIn(zone).toInstant().toEpochMilli()
     val s = maxOf(startMs, dayStartMs)
     val e = minOf(endMs, dayEndMs)
     if (e <= s) return null
@@ -332,7 +334,7 @@ fun layoutTrackedEntries(
 }
 
 internal fun secondsInLocalDay(day: LocalDate, zone: ZoneId): Long =
-    day.plusDays(1).atStartOfDay(zone).toEpochSecond() - day.atStartOfDay(zone).toEpochSecond()
+    day.plusDays(1).startOfDayIn(zone).toEpochSecond() - day.startOfDayIn(zone).toEpochSecond()
 
 /**
  * All-day events covering [day]. The provider expresses all-day boundaries as UTC midnight, so

@@ -10,6 +10,7 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 /**
@@ -122,6 +124,31 @@ class StartTimeEditTest {
         composeRule.onNodeWithTag(TrackingTestTags.SHEET_SAVE_BUTTON).performScrollTo().performClick()
 
         assertSaved(saved, start = "2026-07-06T20:00:00Z", end = "2026-07-06T20:00:30Z")
+    }
+
+    @Test
+    fun alberta_running_timer_saves_the_selected_hour_as_utc_and_stays_open() {
+        var saved: Pair<String, String?>? = null
+        composeRule.setContent {
+            MaterialTheme {
+                TimeEntryFormSheet(
+                    entry = entry.copy(start = "2026-12-11T21:14:00Z", end = null, duration = null),
+                    zone = ZoneId.of("America/Edmonton"),
+                    suggestedStart = null,
+                    projects = emptyList(),
+                    tasks = emptyList(),
+                    tags = emptyList(),
+                    onDismiss = {},
+                    onSave = { _, _, _, _, _, start, end -> saved = start to end },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(TrackingTestTags.SHEET_START_TIME).assertTextContains("15:14")
+        pickStartHour(TrackingTestTags.SHEET_START_TIME, hour = 13)
+        composeRule.onNodeWithTag(TrackingTestTags.SHEET_START_TIME).assertTextContains("13:14")
+        composeRule.onNodeWithTag(TrackingTestTags.SHEET_SAVE_BUTTON).performScrollTo().performClick()
+        assertEquals("2026-12-11T19:14:00Z" to null, saved)
     }
 
     @Before

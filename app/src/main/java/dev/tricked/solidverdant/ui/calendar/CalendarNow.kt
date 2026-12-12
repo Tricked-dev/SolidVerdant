@@ -12,6 +12,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import dev.tricked.solidverdant.domain.time.inZone
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -73,7 +74,7 @@ internal fun calendarInitialScrollHours(
     leadHours: Double = CURRENT_TIME_SCROLL_LEAD_HOURS,
 ): Double {
     val normalized = settings.normalized()
-    val local = now.atZone(zone).toLocalTime()
+    val local = now.inZone(zone).toLocalTime()
     val currentHour = local.hour + (local.minute / 60.0) + (local.second / 3_600.0)
     val maxScroll = (normalized.endHour - normalized.startHour - 1).coerceAtLeast(0).toDouble()
     return (currentHour - normalized.startHour - leadHours).coerceIn(0.0, maxScroll)

@@ -154,11 +154,16 @@ import dev.tricked.solidverdant.data.model.User
 import dev.tricked.solidverdant.data.repository.EntryTemplate
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository
 import dev.tricked.solidverdant.domain.time.formatTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isCompletedTimeEntry
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.domain.time.isWorkTimeEntry
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.domain.time.timeEntryLocalDaySlices
+import dev.tricked.solidverdant.domain.time.todayIn
+import dev.tricked.solidverdant.domain.time.withDateIn
+import dev.tricked.solidverdant.domain.time.withTimeIn
 import dev.tricked.solidverdant.service.TimeTrackingNotificationService
 import dev.tricked.solidverdant.ui.components.AppSheet
 import dev.tricked.solidverdant.ui.components.AppTimePickerDialog
@@ -565,7 +570,7 @@ fun TrackingScreen(
                     val items = buildHistoryListItems(
                         days = groupEntriesByLocalDay(filtered, uiState.zone, now, includeRunning = filter.runningOnly),
                         firstDayOfWeek = uiState.firstDayOfWeek,
-                        today = LocalDate.now(uiState.zone),
+                        today = todayIn(uiState.zone),
                         zone = uiState.zone,
                         now = now,
                         includeRunning = filter.runningOnly,
@@ -828,7 +833,7 @@ fun TrackingScreen(
     // Add-entry dialog
     if (showAddDialog) {
         val suggestedStart = remember(uiState.timeEntries, uiState.zone) {
-            suggestedManualEntryStart(uiState.timeEntries, ZonedDateTime.now(uiState.zone))
+            suggestedManualEntryStart(uiState.timeEntries, Instant.now().inZone(uiState.zone), uiState.zone)
         }
         TimeEntryFormSheet(
             entry = null,
@@ -924,8 +929,8 @@ private class HistorySnapshot(val items: List<HistoryListItem>, val entries: Lis
  * History is newest first, so the scan stops at entries that started before yesterday; parsing
  * every entry's end whenever the sheet opens was measurable with a long history.
  */
-internal fun suggestedManualEntryStart(entries: List<TimeEntry>, now: ZonedDateTime): ZonedDateTime {
-    val scanFrom = now.toLocalDate().minusDays(1).atStartOfDay(now.zone).toInstant()
+internal fun suggestedManualEntryStart(entries: List<TimeEntry>, now: ZonedDateTime, zone: ZoneId = now.zone): ZonedDateTime {
+    val scanFrom = now.toLocalDate().minusDays(1).startOfDayIn(zone).toInstant()
     var latestEnd: Instant? = null
     for (entry in entries) {
         val start = parseTimeEntryInstant(entry.start) ?: continue
@@ -933,9 +938,9 @@ internal fun suggestedManualEntryStart(entries: List<TimeEntry>, now: ZonedDateT
         val end = entry.end?.let(::parseTimeEntryInstant) ?: continue
         if (latestEnd == null || end > latestEnd) latestEnd = end
     }
-    return latestEnd?.atZone(now.zone)
+    return latestEnd?.inZone(zone)
         ?.takeIf { it.toLocalDate() == now.toLocalDate() && it.isBefore(now) }
-        ?: now.minusHours(1)
+        ?: now.minusHours(1).inZone(zone)
 }
 
 /** How many search options beyond the text query are active; shown on the filter button. */
@@ -1018,7 +1023,7 @@ internal fun HistoryFiltersSheet(
 ) {
     var showDateRangePicker by remember { mutableStateOf(false) }
     var openPicker by remember { mutableStateOf<HistoryFilterPicker?>(null) }
-    val today = LocalDate.now(uiState.zone)
+    val today = todayIn(uiState.zone)
     val clients = remember(uiState.clients) { uiState.clients.map { FilterOption(it.id, it.name) } }
     val projects = remember(uiState.projects, filter.clientId) {
         uiState.projects
@@ -1443,7 +1448,7 @@ internal fun LazyListScope.trackingHistoryItems(
         historyItems = buildHistoryListItems(
             days = groupedEntries,
             firstDayOfWeek = uiState.firstDayOfWeek,
-            today = LocalDate.now(uiState.zone),
+            today = todayIn(uiState.zone),
             zone = uiState.zone,
             now = now,
         ),
@@ -1870,16 +1875,16 @@ internal fun TimeEntryFormSheet(
     }
     var templatePickerOpen by remember(entryKey) { mutableStateOf(false) }
     val originalStart = remember(entry?.id, zone) {
-        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone) }
-            ?: (suggestedStart ?: ZonedDateTime.now(zone).minusHours(1))
+        entry?.let { ZonedDateTime.parse(it.start, DateTimeFormatter.ISO_DATE_TIME).inZone(zone) }
+            ?: (suggestedStart ?: ZonedDateTime.now(zone).minusHours(1)).inZone(zone)
                 .withSecond(0).withNano(0)
     }
     val originalEnd = remember(entry?.id, zone) {
         when {
-            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).withZoneSameInstant(zone)
-            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong())
-            else -> ZonedDateTime.now(originalStart.zone).withSecond(0).withNano(0)
-                .let { if (it.isAfter(originalStart)) it else originalStart.plusMinutes(1) }
+            entry?.end != null -> ZonedDateTime.parse(entry.end, DateTimeFormatter.ISO_DATE_TIME).inZone(zone)
+            entry != null -> originalStart.plusSeconds((entry.duration ?: 0).toLong()).inZone(zone)
+            else -> Instant.now().inZone(zone).withSecond(0).withNano(0)
+                .let { if (it.isAfter(originalStart)) it else originalStart.plusMinutes(1).inZone(zone) }
         }
     }
     var startTime by remember(entry?.id, zone) { mutableStateOf(originalStart) }
@@ -1926,7 +1931,7 @@ internal fun TimeEntryFormSheet(
     fun setDuration(minutes: Long) {
         val safeMinutes = minutes.coerceAtLeast(1)
         durationMinutes = safeMinutes.toString()
-        endTime = startTime.plusMinutes(safeMinutes)
+        endTime = startTime.plusMinutes(safeMinutes).inZone(zone)
     }
 
     val saveEntry = {
@@ -2058,7 +2063,7 @@ internal fun TimeEntryFormSheet(
                             durationMinutes = value
                             value.toLongOrNull()
                                 ?.takeIf { it >= MINIMUM_DURATION_MINUTES }
-                                ?.let { endTime = startTime.plusMinutes(it) }
+                                ?.let { endTime = startTime.plusMinutes(it).inZone(zone) }
                         },
                         onDecrease = {
                             setDuration((durationMinutes.toLongOrNull() ?: MINIMUM_DURATION_MINUTES) - DURATION_STEP_MINUTES)
@@ -2194,18 +2199,18 @@ internal fun TimeEntryFormSheet(
                 if (field == TimeField.Start) {
                     // Editing the start time corrects when work began; the end stays put and the
                     // duration follows, so a clock-in fix does not shift the clock-out.
-                    startTime = startTime.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+                    startTime = startTime.withTimeIn(hour, minute, zone)
                     if (!isRunningEntry) {
                         val minutes = java.time.Duration.between(startTime, endTime).toMinutes()
                         // A positive sub-minute span stays saveable, matching how the sheet opens.
                         durationMinutes = (if (endTime.isAfter(startTime)) minutes.coerceAtLeast(1) else minutes).toString()
                     }
                 } else {
-                    val sameDayEnd = endTime.withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+                    val sameDayEnd = endTime.withTimeIn(hour, minute, zone)
                     // Do not silently roll an earlier clock-time into a ~24h entry: only a plausible
                     // overnight span becomes cross-midnight, otherwise keep it same-day so the
                     // validation banner surfaces the end-before-start error for the user to fix.
-                    endTime = EntryTimeValidator.resolveEnd(startTime, sameDayEnd) ?: sameDayEnd
+                    endTime = EntryTimeValidator.resolveEnd(startTime, sameDayEnd, zone) ?: sameDayEnd
                     durationMinutes = java.time.Duration.between(startTime, endTime).toMinutes().toString()
                 }
                 editingTime = null
@@ -2220,11 +2225,11 @@ internal fun TimeEntryFormSheet(
             onDismiss = { editingDate = null },
             onConfirm = { date ->
                 if (field == TimeField.Start) {
-                    val newStart = startTime.with(date)
-                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime)
+                    val newStart = startTime.withDateIn(date, zone)
+                    if (!isRunningEntry) endTime = retimedEnd(startTime, newStart, endTime).inZone(zone)
                     startTime = newStart
                 } else {
-                    endTime = endTime.with(date)
+                    endTime = endTime.withDateIn(date, zone)
                     durationMinutes = java.time.Duration.between(startTime, endTime).toMinutes().toString()
                 }
                 editingDate = null
@@ -2235,7 +2240,7 @@ internal fun TimeEntryFormSheet(
     // Roadmap #13/#64: split-time picker constrained to the strictly-interior (start, end) window.
     if (showSplitPicker && entry?.let(::isCompletedTimeEntry) == true && onSplit != null) {
         // Midpoint is a sensible default and always a valid interior instant.
-        val midpoint = originalStart.plus(java.time.Duration.between(originalStart, originalEnd).dividedBy(2))
+        val midpoint = originalStart.plus(java.time.Duration.between(originalStart, originalEnd).dividedBy(2)).inZone(zone)
         EntryTimePickerDialog(
             title = stringResource(R.string.split_entry_title),
             initial = midpoint,
@@ -2246,7 +2251,7 @@ internal fun TimeEntryFormSheet(
                 // The clock time on whichever day the entry contains it, so an entry running past
                 // midnight can be split after midnight too. Boundary and outside picks split
                 // nothing and say so; the repository re-validates.
-                val splitAt = resolveSplitInstant(originalStart, originalEnd, hour, minute)
+                val splitAt = resolveSplitInstant(originalStart, originalEnd, hour, minute, zone)
                 if (splitAt != null) {
                     onSplit(formatTimeEntryInstant(splitAt))
                     onDismiss()
@@ -2280,11 +2285,17 @@ internal fun TimeEntryFormSheet(
  * The instant to split an entry from [start] to [end] at the picked clock time: that time on the
  * first day within the entry where it falls strictly inside, or null when it never does.
  */
-internal fun resolveSplitInstant(start: ZonedDateTime, end: ZonedDateTime, hour: Int, minute: Int): ZonedDateTime? {
+internal fun resolveSplitInstant(
+    start: ZonedDateTime,
+    end: ZonedDateTime,
+    hour: Int,
+    minute: Int,
+    zone: ZoneId = start.zone,
+): ZonedDateTime? {
     var day = start.toLocalDate()
     val lastDay = end.toLocalDate()
     while (!day.isAfter(lastDay)) {
-        val candidate = ZonedDateTime.of(day, java.time.LocalTime.of(hour, minute), start.zone)
+        val candidate = day.atTime(hour, minute).inZone(zone)
         if (candidate.isAfter(start) && candidate.isBefore(end)) return candidate
         day = day.plusDays(1)
     }
@@ -2382,9 +2393,9 @@ internal object EntryTimeValidator {
      * only rollover interpretation would be implausibly long — signalling the caller to surface an
      * end-before-start error instead of silently rolling over into a ~24h entry.
      */
-    fun resolveEnd(start: ZonedDateTime, sameDayEnd: ZonedDateTime): ZonedDateTime? {
+    fun resolveEnd(start: ZonedDateTime, sameDayEnd: ZonedDateTime, zone: ZoneId = sameDayEnd.zone): ZonedDateTime? {
         if (sameDayEnd.isAfter(start)) return sameDayEnd
-        val rolled = sameDayEnd.plusDays(1)
+        val rolled = sameDayEnd.withDateIn(sameDayEnd.toLocalDate().plusDays(1), zone)
         return rolled.takeIf { java.time.Duration.between(start, it) <= MAX_CROSS_MIDNIGHT }
     }
 
@@ -2455,7 +2466,7 @@ internal fun EntryValidationBanner(result: EntryTimeValidator.Result, durationHo
  * Format date for display
  */
 internal fun formatDate(date: LocalDate, context: android.content.Context, zone: ZoneId, locale: Locale): String {
-    val today = LocalDate.now(zone)
+    val today = todayIn(zone)
     return when {
         date == today -> context.getString(R.string.today)
         date == today.minusDays(1) -> context.getString(R.string.yesterday)
@@ -2478,11 +2489,11 @@ internal fun formatTimeRange(
     nowLabel: String = "now",
     invalidLabel: String = "Invalid time",
 ): String {
-    val startValue = runCatching { ZonedDateTime.parse(start).withZoneSameInstant(zone) }.getOrNull()
+    val startValue = runCatching { ZonedDateTime.parse(start).inZone(zone) }.getOrNull()
         ?: return invalidLabel
     val startFormatted = startValue.format(hourMinuteFormatter)
     return if (end != null) {
-        val endValue = runCatching { ZonedDateTime.parse(end).withZoneSameInstant(zone) }.getOrNull()
+        val endValue = runCatching { ZonedDateTime.parse(end).inZone(zone) }.getOrNull()
             ?: return invalidLabel
         val endFormatted = endValue.format(hourMinuteFormatter)
         val startDate = startValue.toLocalDate()

@@ -323,6 +323,9 @@ class TrackingViewModelMutationTest {
             description = "work",
         )
         val repository = mockk<TimeEntryRepository>(relaxed = true)
+        val local = active.copy(id = "local-original")
+        coEvery { repository.updateEntry(any(), any()) } answers { firstArg<TimeEntry>().copy(id = active.id) }
+        every { repository.observeTimeEntries("org") } returns flowOf(listOf(active.copy(id = "other", end = "2026-08-10T09:00:00Z")))
         settings.cacheTrackingState(
             SettingsDataStore.CachedTrackingState(
                 organizationId = "org",
@@ -338,7 +341,7 @@ class TrackingViewModelMutationTest {
         val newStart = "2026-08-10T07:30:00Z"
 
         viewModel.updatePastTimeEntry(
-            timeEntry = active,
+            timeEntry = local,
             description = active.description,
             projectId = active.projectId,
             taskId = active.taskId,
@@ -350,7 +353,7 @@ class TrackingViewModelMutationTest {
         dispatcher.scheduler.runCurrent()
 
         coVerify(exactly = 1) {
-            repository.updateEntry(match { it.start == newStart && it.end == null }, emptyList())
+            repository.updateEntry(match { it.id == local.id && it.start == newStart && it.end == null }, emptyList())
         }
         assertFalse(viewModel.uiState.value.isLoading)
         dispose(viewModel)

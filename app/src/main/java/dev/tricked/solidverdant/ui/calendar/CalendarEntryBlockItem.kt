@@ -28,6 +28,7 @@ import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.model.TimeEntryType
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
 import dev.tricked.solidverdant.domain.time.parseTimeEntryInstant
+import dev.tricked.solidverdant.domain.time.startOfDayIn
 import dev.tricked.solidverdant.ui.components.EntryBlock
 import dev.tricked.solidverdant.ui.statistics.hexToColor
 import dev.tricked.solidverdant.ui.theme.Dimens
@@ -146,8 +147,8 @@ internal fun liveEntryHeightFraction(block: TrackedEntryBlock, grid: CalendarGri
 
 /** Seconds of an open entry that started at [start] which fall on [day], up to [now]. */
 internal fun openEntrySecondsOnDay(start: Instant, day: LocalDate, zone: ZoneId, now: Instant): Long {
-    val dayStart = day.atStartOfDay(zone).toInstant()
-    val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+    val dayStart = day.startOfDayIn(zone).toInstant()
+    val dayEnd = day.plusDays(1).startOfDayIn(zone).toInstant()
     val from = maxOf(start, dayStart)
     val until = minOf(now, dayEnd)
     return (until.epochSecond - from.epochSecond).coerceAtLeast(0L)

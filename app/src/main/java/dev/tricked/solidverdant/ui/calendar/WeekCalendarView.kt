@@ -68,6 +68,7 @@ import dev.tricked.solidverdant.data.model.Project
 import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.ui.components.EntryBlock
 import dev.tricked.solidverdant.ui.components.LoadingState
@@ -163,7 +164,7 @@ private fun WeekCalendarContent(
     // read it. Everything else here follows the minute, so a tick does not recompose the grid.
     val clock = rememberCalendarClock(secondPrecision = hasRunningEntries)
     val minuteNow by rememberCalendarMinute(clock)
-    val today = minuteNow.atZone(zone).toLocalDate()
+    val today = minuteNow.inZone(zone).toLocalDate()
     val locale = appLocale()
     val title = remember(days, state.viewMode, locale) { periodTitle(days, state.viewMode, locale) }
 

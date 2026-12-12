@@ -105,8 +105,9 @@ class TrackingViewModelRunningEntryTest {
     fun saving_the_running_details_after_the_timer_stopped_keeps_its_recorded_end() = runTest(dispatcher.scheduler) {
         val stoppedEnd = "2026-08-10T09:15:00Z"
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns false
-        every { repository.observeTimeEntries("org") } returns flowOf(listOf(active.copy(end = stoppedEnd, duration = 4_500)))
+        coEvery { repository.updateEntry(any(), any()) } answers {
+            firstArg<TimeEntry>().copy(end = stoppedEnd, duration = 4_500)
+        }
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
@@ -125,26 +126,24 @@ class TrackingViewModelRunningEntryTest {
 
         coVerify(exactly = 1) {
             repository.updateEntry(
-                match { it.id == "active" && it.end == stoppedEnd && it.description == "Renamed after stopping" },
+                match { it.id == "active" && it.end == null && it.description == "Renamed after stopping" },
                 emptyList(),
             )
         }
-        coVerify(exactly = 0) { repository.updateEntry(match { it.end == null }, any()) }
+        assertFalse(viewModel.uiState.value.isLoading)
         dispose(viewModel)
     }
 
     @Test
     fun a_start_after_the_recorded_end_of_a_stopped_timer_is_refused() = runTest(dispatcher.scheduler) {
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns false
-        every { repository.observeTimeEntries("org") } returns flowOf(listOf(active.copy(end = "2026-08-10T09:00:00Z")))
+        coEvery { repository.updateEntry(any(), any()) } throws TimeEntryRepository.TimerStartAfterEndException()
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
         viewModel.updatePastTimeEntry(active, "x", null, null, emptyList(), false, start = "2026-08-10T09:30:00Z", end = null)
         dispatcher.scheduler.runCurrent()
 
-        coVerify(exactly = 0) { repository.updateEntry(any(), any()) }
         assertEquals(
             context.getString(dev.tricked.solidverdant.R.string.running_entry_ended_start_after_end),
             viewModel.uiState.value.error,
@@ -156,7 +155,7 @@ class TrackingViewModelRunningEntryTest {
     @Test
     fun saving_the_running_details_while_it_runs_keeps_it_running() = runTest(dispatcher.scheduler) {
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns true
+        coEvery { repository.updateEntry(any(), any()) } answers { firstArg() }
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 
@@ -170,7 +169,7 @@ class TrackingViewModelRunningEntryTest {
     @Test
     fun stop_after_saving_the_running_details_commits_the_saved_fields() = runTest(dispatcher.scheduler) {
         val repository = mockk<TimeEntryRepository>(relaxed = true)
-        coEvery { repository.isEntryRunning("active") } returns true
+        coEvery { repository.updateEntry(any(), any()) } answers { firstArg() }
         cacheActiveEntry()
         val viewModel = viewModel(repository)
 

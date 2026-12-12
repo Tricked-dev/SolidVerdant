@@ -61,6 +61,7 @@ import dev.tricked.solidverdant.data.model.Project
 import dev.tricked.solidverdant.data.model.Task
 import dev.tricked.solidverdant.data.model.TimeEntry
 import dev.tricked.solidverdant.data.repository.TimeEntryRepository.EntrySyncStatus
+import dev.tricked.solidverdant.domain.time.inZone
 import dev.tricked.solidverdant.domain.time.isRunningTimeEntry
 import dev.tricked.solidverdant.ui.components.EntryBlock
 import dev.tricked.solidverdant.ui.components.LoadingState
@@ -138,7 +139,7 @@ fun MonthCalendarView(
                 onNextMonth = onNextMonth,
                 onSelectDate = onSelectDate,
                 onCollapse = { monthExpanded = false },
-                today = minuteNow.atZone(state.zone).toLocalDate(),
+                today = minuteNow.inZone(state.zone).toLocalDate(),
             )
         }
 
@@ -398,7 +399,7 @@ fun DayTimeline(
     /** A live clock for a running entry's height and the now line; [now] is used when absent. */
     clock: State<Instant>? = null,
 ) {
-    val today = now.atZone(zone).toLocalDate()
+    val today = now.inZone(zone).toLocalDate()
     val fallbackClock = rememberUpdatedState(now)
     val liveClock = clock ?: fallbackClock
     // Laid out once per data change; with a running entry, once a minute.
